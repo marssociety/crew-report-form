@@ -31,7 +31,7 @@ function convertKeysToSnake(obj) {
 
 // Fields that belong in the envelope, not in role_specific_data
 const ENVELOPE_FIELDS = new Set([
-  'crewNumber', 'position', 'reportPreparedBy', 'date', 'sol',
+  'station', 'crewNumber', 'position', 'reportPreparedBy', 'date', 'sol',
   'reportDate', 'reportType', 'emailSubject', 'emailBody', 'submittedAt'
 ]);
 
@@ -63,6 +63,7 @@ export function buildTemplatePayload(formData, reportType, emailSubject, emailBo
 
   return {
     report_type: reportType,
+    station: formData.station || 'MDRS',
     crew_number: String(formData.crewNumber || ''),
     author: formData.reportPreparedBy || '',
     position: formData.position || '',

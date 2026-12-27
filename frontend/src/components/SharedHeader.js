@@ -1,4 +1,5 @@
 import React from 'react';
+import { STATIONS } from '../utils/stations';
 import './SharedHeader.css';
 
 const SharedHeader = ({ register, errors }) => {
@@ -6,6 +7,14 @@ const SharedHeader = ({ register, errors }) => {
     <section className="shared-header">
       <h2>Report Information</h2>
       <div className="form-row">
+        <div className="form-group">
+          <label htmlFor="station">Station *</label>
+          <select id="station" {...register('station', { required: 'Station is required' })}>
+            <option value="">Select a station</option>
+            {STATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          {errors.station && <span className="error">{errors.station.message}</span>}
+        </div>
         <div className="form-group">
           <label htmlFor="crewNumber">Crew Number *</label>
           <input type="number" id="crewNumber" {...register('crewNumber', { required: 'Crew number is required' })} placeholder="e.g., 271" />

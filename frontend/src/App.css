@@ -184,6 +184,14 @@
   margin: 0;
 }
 
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.96);
+}
+
 /* Back to menu button */
 .back-to-menu {
   max-width: 900px;

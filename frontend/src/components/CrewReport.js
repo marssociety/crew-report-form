@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { v4 as uuidv4 } from 'uuid';
 import './CrewReport.css';
+import { apiFetch } from '../utils/api';
+import { STATIONS } from '../utils/stations';
 
 const CrewReportForm = () => {
   const [submitStatus, setSubmitStatus] = useState(null);
@@ -45,7 +47,7 @@ const CrewReportForm = () => {
       setSubmitStatus('submitting');
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports`, {
+      const response = await apiFetch(`${apiUrl}/api/reports`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -127,10 +129,7 @@ const CrewReportForm = () => {
             <label>Station *</label>
             <select {...register('station', { required: 'Station is required' })}>
               <option value="">Select a station</option>
-              <option value="MDRS">MDRS</option>
-              <option value="FMARS">FMARS</option>
-              <option value="HI-SEAS">HI-SEAS</option>
-              <option value="LUNARES">LUNARES</option>
+              {STATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             {errors.station && <span className="error">{errors.station.message}</span>}
           </div>

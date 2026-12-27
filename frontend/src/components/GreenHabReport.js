@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './GreenHabReport.css';
+import { apiFetch } from '../utils/api';
+import { STATIONS } from '../utils/stations';
 
 const GreenHabReportForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -104,7 +106,7 @@ ${data.attachedPictures ? 'Attached pictures included.' : ''}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/greenhab`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/greenhab`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -144,6 +146,15 @@ ${data.attachedPictures ? 'Attached pictures included.' : ''}`;
           <h2>Report Information</h2>
           
           <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="station">Station *</label>
+              <select id="station" {...register('station', { required: 'Station is required' })}>
+                <option value="">Select a station</option>
+                {STATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              {errors.station && <span className="error">{errors.station.message}</span>}
+            </div>
+
             <div className="form-group">
               <label htmlFor="crewNumber">Crew Number *</label>
               <input

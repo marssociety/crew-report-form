@@ -78,12 +78,16 @@ cat > .env << EOF
 NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://crew_app:YOUR_SECURE_PASSWORD@localhost:5432/crew_reports
+STATION_PASSWORD='CHOOSE_ONE_FOR_CREWS'
+ADMIN_PASSWORD='CHOOSE_A_DIFFERENT_ONE_FOR_STAFF'
 EOF
+chmod 600 .env
 
 # Build TypeScript
 npm run build
 
-# Start with PM2
+# Start with PM2. The backend does not read .env itself, so load it into the shell first.
+set -a; . ./.env; set +a
 pm2 start dist/index.js --name crew-report-backend
 pm2 save
 
@@ -91,6 +95,21 @@ pm2 save
 curl http://localhost:3001/health
 # Expected: {"status":"healthy","timestamp":"..."}
 ```
+
+### Changing passwords, or adding them to an existing server
+
+Edit `backend/.env`, then load the two passwords and save them in PM2. Everyone has to log in again.
+This loads only the passwords, so the running server keeps its current `DATABASE_URL`.
+
+```bash
+cd /var/www/crew-reports/backend
+set -a; . <(grep -E '^(STATION|ADMIN)_PASSWORD=' .env); set +a
+pm2 restart crew-report-backend --update-env
+pm2 save
+```
+
+Do this **before** deploying the version that adds the login. That version will not start without `STATION_PASSWORD`.
+Build and publish the frontend at the same time, because the old frontend cannot log in.
 
 Set PM2 to start on boot:
 
@@ -217,8 +236,8 @@ sudo certbot renew --dry-run
 # Backend health check
 curl https://crew-reports.marssociety.org/health
 
-# API endpoint
-curl https://crew-reports.marssociety.org/api/reports
+# API endpoint, without a login. Must print 401
+curl -s -o /dev/null -w '%{http_code}\n' https://crew-reports.marssociety.org/api/reports
 
 # Frontend (should return HTML)
 curl -s https://crew-reports.marssociety.org | head -5
@@ -282,6 +301,8 @@ pg_dump -U crew_app crew_reports > ~/crew_reports_backup_$(date +%Y%m%d).sql
 
 ### Backend won't start
 
+If the log says `STATION_PASSWORD is not set`, see "Changing passwords" in Step 3.
+
 ```bash
 pm2 logs crew-report-backend --lines 50
 sudo lsof -i :3001        # Check if port is in use
@@ -303,7 +324,7 @@ sudo systemctl status nginx
 
 1. Verify backend is running: `curl http://localhost:3001/health`
 2. Check that `REACT_APP_API_URL` was set before building the frontend
-3. Verify Nginx is proxying correctly: `curl https://crew-reports.marssociety.org/api/reports`
+3. Verify Nginx is proxying correctly: `curl https://crew-reports.marssociety.org/api/reports` should ask you to log in
 4. Check Nginx error log: `sudo tail -f /var/log/nginx/error.log`
 
 ### Database issues

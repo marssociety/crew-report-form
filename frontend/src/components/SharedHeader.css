@@ -32,7 +32,8 @@
   font-size: 0.95em;
 }
 
-.shared-header .form-group input {
+.shared-header .form-group input,
+.shared-header .form-group select {
   padding: 10px 12px;
   border: 1px solid #ced4da;
   border-radius: 4px;
@@ -42,7 +43,8 @@
   box-sizing: border-box;
 }
 
-.shared-header .form-group input:focus {
+.shared-header .form-group input:focus,
+.shared-header .form-group select:focus {
   outline: none;
   border-color: #333;
   box-shadow: 0 0 0 2px rgba(51, 51, 51, 0.1);
