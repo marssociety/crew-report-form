@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ViewCrewReports.css';
+import { apiFetch } from '../utils/api';
+import { STATIONS } from '../utils/stations';
 
 const ViewCrewReports = () => {
   const navigate = useNavigate();
@@ -24,7 +26,7 @@ const ViewCrewReports = () => {
     try {
       setLoading(true);
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports`);
+      const response = await apiFetch(`${apiUrl}/api/reports`);
 
       if (!response.ok) {
         throw new Error('Failed to fetch reports');
@@ -166,10 +168,7 @@ const ViewCrewReports = () => {
               onChange={(e) => handleFilterChange('station', e.target.value)}
             >
               <option value="ALL">All Stations</option>
-              <option value="MDRS">MDRS</option>
-              <option value="FMARS">FMARS</option>
-              <option value="HI-SEAS">HI-SEAS</option>
-              <option value="LUNARES">LUNARES</option>
+              {STATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import './EquipmentView.css';
+import { apiFetch } from '../utils/api';
 
 const EquipmentView = () => {
   const [equipment, setEquipment] = useState([]);
@@ -14,7 +15,7 @@ const EquipmentView = () => {
       try {
         setLoading(true);
         const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-        const response = await fetch(`${apiUrl}/api/equipment`);
+        const response = await apiFetch(`${apiUrl}/api/equipment`);
         if (!response.ok) throw new Error('Failed to fetch equipment');
         const data = await response.json();
         setEquipment(data);

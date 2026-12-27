@@ -45,7 +45,7 @@ docker run -d --name crew-pg -e POSTGRES_DB=crew_reports -e POSTGRES_PASSWORD=de
 # Backend (Terminal 1)
 cd backend
 npm install
-DATABASE_URL=postgresql://postgres:dev@localhost:5432/crew_reports npm run dev
+STATION_PASSWORD=local-dev-only DATABASE_URL=postgresql://postgres:dev@localhost:5432/crew_reports npm run dev
 
 # Frontend (Terminal 2)
 cd frontend
@@ -53,7 +53,7 @@ npm install
 npm start              # Runs on http://localhost:3000
 ```
 
-Open http://localhost:3000 in your browser. Password: `hanksville`
+Open http://localhost:3000 in your browser. Log in with the `STATION_PASSWORD` you set.
 
 ### Production Build
 
@@ -62,7 +62,7 @@ Open http://localhost:3000 in your browser. Password: `hanksville`
 cd backend
 npm ci
 npm run build
-DATABASE_URL=postgresql://... npm start   # Serves API on port 3001
+STATION_PASSWORD=... DATABASE_URL=postgresql://... npm start   # Serves API on port 3001
 
 # Frontend
 cd frontend
@@ -125,6 +125,10 @@ Additional:
 - `GET /api/schema/types` — List of all valid report_type enum values
 - `POST /api/validate` — Validate report data against per-type schemas
 - `GET /health` — Health check
+- `POST /api/login` — Exchange a password for a token that lasts 12 hours
+
+Every `/api` route except `/api/login` needs `Authorization: Bearer <token>`. The station password can read everything
+and submit reports. Any other change, including every delete, needs the admin password. Restarting the server ends all sessions.
 
 ---
 
@@ -135,6 +139,8 @@ Additional:
 NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://localhost:5432/crew_reports
+STATION_PASSWORD=   # required, at least 12 characters
+ADMIN_PASSWORD=     # optional, needed for edits and deletes
 ```
 
 **Frontend** (`frontend/.env.production`):
@@ -160,7 +166,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full step-by-step instructions.
 
 - **Frontend**: React 19, React Hook Form, CSS3
 - **Backend**: Express 5, TypeScript, PostgreSQL (pg), AJV (JSON Schema validation with per-type discriminated union)
-- **Security**: Helmet.js headers, CORS, parameterized SQL queries
+- **Security**: Server-side login, Helmet.js headers, CORS, parameterized SQL queries
 - **Production**: PM2 process manager, Nginx reverse proxy, Let's Encrypt SSL
 
 ---

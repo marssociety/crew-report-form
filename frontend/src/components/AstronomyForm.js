@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './AstronomyForm.css';
+import { apiFetch } from '../utils/api';
 
 const AstronomyForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,7 +77,7 @@ Problems encountered: ${data.muskProblemsEncountered || 'N/A'}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/astronomy`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/astronomy`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

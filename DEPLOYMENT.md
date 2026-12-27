@@ -78,12 +78,16 @@ cat > .env << EOF
 NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://crew_app:YOUR_SECURE_PASSWORD@localhost:5432/crew_reports
+STATION_PASSWORD='CHOOSE_ONE_FOR_CREWS'
+ADMIN_PASSWORD='CHOOSE_A_DIFFERENT_ONE_FOR_STAFF'
 EOF
+chmod 600 .env
 
 # Build TypeScript
 npm run build
 
-# Start with PM2
+# Start with PM2. The backend does not read .env itself, so load it into the shell first.
+set -a; . ./.env; set +a
 pm2 start dist/index.js --name crew-report-backend
 pm2 save
 
@@ -91,6 +95,20 @@ pm2 save
 curl http://localhost:3001/health
 # Expected: {"status":"healthy","timestamp":"..."}
 ```
+
+### Changing passwords, or adding them to an existing server
+
+Edit `backend/.env`, then load it and save it in PM2. Everyone has to log in again.
+
+```bash
+cd /var/www/crew-reports/backend
+set -a; . ./.env; set +a
+pm2 restart crew-report-backend --update-env
+pm2 save
+```
+
+Do this **before** deploying the version that adds the login. That version will not start without `STATION_PASSWORD`.
+Build and publish the frontend at the same time, because the old frontend cannot log in.
 
 Set PM2 to start on boot:
 

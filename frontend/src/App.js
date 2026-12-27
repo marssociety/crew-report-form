@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import ReportSelector from './components/ReportSelector';
 import SolSummaryForm from './components/SolSummaryForm';
@@ -17,6 +17,8 @@ import CrewReportView from './components/CrewReportView';
 import { CrewsList, CrewRoster } from './components/CrewsView';
 import RolesView from './components/RolesView';
 import EquipmentView from './components/EquipmentView';
+import LoginForm from './components/LoginForm';
+import { hasToken, setLoginNeededHandler } from './utils/api';
 import MarsFlag from './Flag-Mars.svg';
 import './App.css';
 
@@ -26,44 +28,25 @@ const FORM_ROUTES = [
 ];
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => sessionStorage.getItem('crew-reports-auth') === 'true'
-  );
-  const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [loggedIn, setLoggedIn] = useState(hasToken);
+  const [loginNeeded, setLoginNeeded] = useState(false);
+  const [loginCount, setLoginCount] = useState(0);
   const location = useLocation();
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (passwordInput === 'hanksville') {
-      setIsAuthenticated(true);
-      sessionStorage.setItem('crew-reports-auth', 'true');
-      setPasswordError('');
-    } else {
-      setPasswordError('Incorrect password');
-    }
+  useEffect(() => {
+    setLoginNeededHandler(() => setLoginNeeded(true));
+  }, []);
+
+  const handleLogin = () => {
+    setLoggedIn(true);
+    setLoginNeeded(false);
+    setLoginCount((n) => n + 1);
   };
 
-  if (!isAuthenticated) {
+  if (!loggedIn) {
     return (
       <div className="App">
-        <div className="login-container">
-          <img src={MarsFlag} alt="Mars Flag" className="login-flag" />
-          <h1>Mars Society Crew Report System</h1>
-          <p>Enter the station password to continue.</p>
-          <form onSubmit={handleLogin} className="login-form">
-            <input
-              type="password"
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Password"
-              className="login-input"
-              autoFocus
-            />
-            <button type="submit" className="login-button">Enter</button>
-            {passwordError && <p className="login-error">{passwordError}</p>}
-          </form>
-        </div>
+        <LoginForm onLogin={handleLogin} message="Enter the station password to continue." />
       </div>
     );
   }
@@ -72,6 +55,16 @@ function App() {
 
   return (
     <div className="App">
+      {/* Shown over the page, so a half-written report survives an ended session */}
+      {loginNeeded && (
+        <div className="login-overlay" role="dialog" aria-modal="true" aria-label="Log in again">
+          <LoginForm
+            onLogin={handleLogin}
+            message="Your session has ended. Enter the password to carry on. Anything you have typed is still here."
+          />
+        </div>
+      )}
+
       <header className="app-header">
         <div className="header-content">
           <img src={MarsFlag} alt="Mars Flag" className="mars-flag-logo" />
@@ -94,7 +87,8 @@ function App() {
         </div>
       </header>
 
-      <main className="app-main">
+      {/* Reload list pages after logging in again, but never a form */}
+      <main className="app-main" key={isFormView ? 'form' : loginCount}>
         <Routes>
           <Route path="/" element={<ReportSelector />} />
           <Route path="/sol-summary" element={<SolSummaryForm />} />

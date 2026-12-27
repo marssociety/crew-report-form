@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import './CrewReportView.css';
+import { apiFetch } from '../utils/api';
 
 const CrewReportView = () => {
   const { id: reportId } = useParams();
@@ -13,7 +14,7 @@ const CrewReportView = () => {
     try {
       setLoading(true);
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/${reportId}`);
+      const response = await apiFetch(`${apiUrl}/api/reports/${reportId}`);
 
       if (!response.ok) {
         throw new Error('Failed to fetch report');

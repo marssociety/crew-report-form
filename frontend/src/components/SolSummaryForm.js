@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './SolSummaryForm.css';
+import { apiFetch } from '../utils/api';
 
 const SolSummaryForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,7 +80,7 @@ Support Requested: ${data.supportRequested}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/sol-summary`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/sol-summary`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -4,6 +4,7 @@ import SharedHeader from './SharedHeader';
 import RoverBlock from './RoverBlock';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './OperationsForm.css';
+import { apiFetch } from '../utils/api';
 
 const OperationsForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -130,7 +131,7 @@ Questions to Mission Support: ${data.questionsToMissionSupport}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/operations`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/operations`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

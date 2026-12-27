@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './EvaReportForm.css';
+import { apiFetch } from '../utils/api';
 
 const EvaReportForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -82,7 +83,7 @@ Mode of travel: ${data.modeOfTravel}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/eva`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/eva`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

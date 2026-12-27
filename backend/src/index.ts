@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import reportSchema from './report_schema.json';
+import { createAuth } from './auth';
 import { validateSubmission, REPORT_TYPES, ALL_ACCEPTED_TYPES } from './validation';
 import Database from './database/database';
 import { ReportRepository } from './database/reportRepository';
@@ -30,9 +31,21 @@ const port = process.env.PORT || 3001;
 const db = Database.getInstance();
 const reportRepo = new ReportRepository();
 
+// Stops the server here if no password is set, rather than running without a login
+const auth = createAuth({
+  stationPassword: process.env.STATION_PASSWORD,
+  adminPassword: process.env.ADMIN_PASSWORD,
+});
+
+app.set('trust proxy', 'loopback'); // Nginx on this machine; gives the login limiter the real address
 app.use(helmet());
 app.use(cors());
 app.use(morgan('combined'));
+
+// Everything under /api needs a login, except logging in
+app.post('/api/login', auth.login);
+app.use('/api', auth.requireLogin);
+
 app.use(express.json({ limit: '10mb' }));
 
 // Mount routes
