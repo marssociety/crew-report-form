@@ -44,6 +44,16 @@ export interface ReportRow {
   updated_at: string;
 }
 
+export interface ReportFilters {
+  station?: string;
+  type?: string;
+  from?: string;
+  to?: string;
+  crew?: string;
+  author?: string;
+  q?: string;
+}
+
 export class ReportRepository {
   private db: Database;
 
@@ -112,11 +122,38 @@ export class ReportRepository {
     return result.rows;
   }
 
-  async findAll(): Promise<ReportRow[]> {
-    const result = await this.db.query(
-      'SELECT * FROM reports ORDER BY created_at DESC'
-    );
-    return result.rows;
+  /** One page of the report list, newest report date first. Leaves out the text, which can be large. */
+  async list(filters: ReportFilters, limit: number, offset: number): Promise<{ rows: ReportRow[]; total: number }> {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    const add = (sql: string, value: unknown) => {
+      params.push(value);
+      where.push(sql.replace(/\?/g, `$${params.length}`));
+    };
+    // Match the text as typed: % and _ are not wildcards
+    const contains = (s: string) => `%${s.replace(/[\\%_]/g, '\\$&')}%`;
+
+    if (filters.station) add("COALESCE(station, 'MDRS') = ?", filters.station);
+    if (filters.type) add('report_type = ?', filters.type);
+    if (filters.from) add('report_date >= ?', filters.from);
+    if (filters.to) add('report_date <= ?', filters.to);
+    if (filters.crew) add('crew_number ILIKE ?', contains(filters.crew));
+    if (filters.author) add('author ILIKE ?', contains(filters.author));
+    if (filters.q) add('(title ILIKE ? OR content ILIKE ? OR email_body ILIKE ? OR mission_name ILIKE ?)', contains(filters.q));
+
+    const condition = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [page, count] = await Promise.all([
+      this.db.query(
+        `SELECT id, title, author, station, mission_name, crew_number, mission_type,
+                report_date::text AS report_date, report_type, sol
+         FROM reports ${condition}
+         ORDER BY report_date DESC, created_at DESC, id
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      this.db.query(`SELECT count(*)::int AS total FROM reports ${condition}`, params),
+    ]);
+    return { rows: page.rows, total: count.rows[0].total };
   }
 
   async findByCrewId(crewId: number): Promise<ReportRow[]> {

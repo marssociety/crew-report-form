@@ -114,6 +114,7 @@ Each report type exposes:
 
 ```
 POST   /api/reports/<type>       Submit a report
+GET    /api/reports              One page of reports. Query: limit, offset, station, type, from, to, crew, author, q
 GET    /api/reports/<type>       List all reports
 GET    /api/reports/<type>/:id   Get a specific report
 ```

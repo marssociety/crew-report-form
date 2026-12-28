@@ -90,7 +90,12 @@
   transition: background-color 0.3s ease;
 }
 
-.reset-btn:hover {
+.reset-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reset-btn:hover:enabled {
   background-color: #555;
 }
 
