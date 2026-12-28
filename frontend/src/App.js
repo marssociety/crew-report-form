@@ -17,6 +17,7 @@ import CrewReportView from './components/CrewReportView';
 import { CrewsList, CrewRoster } from './components/CrewsView';
 import RolesView from './components/RolesView';
 import EquipmentView from './components/EquipmentView';
+import ErrorBoundary from './components/ErrorBoundary';
 import LoginForm from './components/LoginForm';
 import { hasToken, setLoginNeededHandler } from './utils/api';
 import MarsFlag from './Flag-Mars.svg';
@@ -89,6 +90,8 @@ function App() {
 
       {/* Reload list pages after logging in again, but never a form */}
       <main className="app-main" key={isFormView ? 'form' : loginCount}>
+        {/* If one page fails, the menu above still works */}
+        <ErrorBoundary key={location.pathname}>
         <Routes>
           <Route path="/" element={<ReportSelector />} />
           <Route path="/sol-summary" element={<SolSummaryForm />} />
@@ -110,6 +113,7 @@ function App() {
           <Route path="/equipment" element={<EquipmentView />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ErrorBoundary>
         {isFormView && (
           <div className="back-to-menu">
             <Link to="/" className="back-button">

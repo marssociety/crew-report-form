@@ -16,7 +16,7 @@ const RolesView = () => {
         const response = await apiFetch(`${apiUrl}/api/roles`);
         if (!response.ok) throw new Error('Failed to fetch roles');
         const data = await response.json();
-        setRoles(data);
+        setRoles(data.data);
         setError(null);
       } catch (err) {
         setError(err.message);

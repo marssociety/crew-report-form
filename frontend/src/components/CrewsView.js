@@ -23,11 +23,11 @@ const CrewRoster = () => {
 
         if (!crewRes.ok) throw new Error('Failed to fetch crew');
         const crewData = await crewRes.json();
-        setCrew(crewData);
+        setCrew(crewData.data);
 
         if (rosterRes.ok) {
           const rosterData = await rosterRes.json();
-          setRoster(rosterData);
+          setRoster(rosterData.data);
         }
 
         setError(null);
@@ -115,7 +115,7 @@ const CrewsList = () => {
         const response = await apiFetch(`${apiUrl}/api/crews`);
         if (!response.ok) throw new Error('Failed to fetch crews');
         const data = await response.json();
-        setCrews(data);
+        setCrews(data.data);
         setError(null);
       } catch (err) {
         setError(err.message);

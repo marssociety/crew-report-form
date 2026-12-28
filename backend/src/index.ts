@@ -110,31 +110,49 @@ app.get('/api/reports/search', async (req, res) => {
   }
 });
 
-// Get all reports (used by ViewCrewReports.js)
-app.get('/api/reports', async (_req, res) => {
+// One page of reports (used by ViewCrewReports.js)
+// Query: limit (up to 200), offset, station, type, from, to, crew, author, q
+app.get('/api/reports', async (req, res) => {
   try {
-    const reports = await reportRepo.findAll();
-    // Map id → report_id for frontend compatibility
-    const mapped = reports.map(r => ({
-      report_id: r.id,
-      title: r.title || `${r.report_type} report`,
-      author: r.author || '',
-      station: r.station || 'MDRS',
-      mission_name: r.mission_name || '',
-      crew_number: r.crew_number,
-      mission_type: r.mission_type || '',
-      report_date: r.report_date,
-      report_type: r.report_type,
-      sol: r.sol,
-      content: r.content || r.email_body || '',
-    }));
-    res.json(mapped);
+    const text = (name: string) => {
+      const v = req.query[name];
+      return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+    };
+    const whole = (name: string, fallback: number) => {
+      const v = text(name);
+      return v && /^\d{1,9}$/.test(v) ? Number(v) : fallback;
+    };
+    const day = (v?: string) =>
+      v === undefined || (/^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) &&
+        new Date(v).toISOString().startsWith(v));
+    const [from, to] = [text('from'), text('to')];
+    if (!day(from) || !day(to)) {
+      return res.status(400).json({ error: 'from and to must be dates like 2026-01-31' });
+    }
+    const { rows, total } = await reportRepo.list(
+      { station: text('station'), type: text('type'), from, to, crew: text('crew'), author: text('author'), q: text('q') },
+      Math.min(Math.max(whole('limit', 50), 1), 200),
+      whole('offset', 0)
+    );
+    res.json({
+      success: true,
+      total,
+      data: rows.map(r => ({
+        report_id: r.id,
+        title: r.title || `${r.report_type} report`,
+        author: r.author || '',
+        station: r.station || 'MDRS',
+        mission_name: r.mission_name || '',
+        crew_number: r.crew_number,
+        mission_type: r.mission_type || '',
+        report_date: r.report_date,
+        report_type: r.report_type,
+        sol: r.sol,
+      })),
+    });
   } catch (error) {
     console.error('Error retrieving reports:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve reports',
-      message: error instanceof Error ? error.message : 'Unknown error',
-    });
+    res.status(500).json({ error: 'Failed to retrieve reports' });
   }
 });
 

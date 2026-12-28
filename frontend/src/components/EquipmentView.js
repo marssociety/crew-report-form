@@ -18,7 +18,7 @@ const EquipmentView = () => {
         const response = await apiFetch(`${apiUrl}/api/equipment`);
         if (!response.ok) throw new Error('Failed to fetch equipment');
         const data = await response.json();
-        setEquipment(data);
+        setEquipment(data.data);
         setError(null);
       } catch (err) {
         setError(err.message);

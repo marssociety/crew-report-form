@@ -1,138 +1,85 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ViewCrewReports.css';
 import { apiFetch } from '../utils/api';
 import { STATIONS } from '../utils/stations';
 
+const PAGE_SIZE = 50;
+
+const START_FILTERS = {
+  startDate: '',
+  endDate: '',
+  station: 'MDRS',
+  crewNumber: '',
+  reportType: 'ALL',
+  author: '',
+  searchText: ''
+};
+
+const buildQuery = (filters, page) => {
+  const params = new URLSearchParams({ limit: PAGE_SIZE, offset: page * PAGE_SIZE });
+  const set = (name, value) => { if (value && value !== 'ALL') params.set(name, value); };
+  set('from', filters.startDate);
+  set('to', filters.endDate);
+  set('station', filters.station);
+  set('crew', filters.crewNumber);
+  set('type', filters.reportType);
+  set('author', filters.author);
+  set('q', filters.searchText);
+  return params.toString();
+};
+
 const ViewCrewReports = () => {
   const navigate = useNavigate();
   const [reports, setReports] = useState([]);
-  const [filteredReports, setFilteredReports] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [filters, setFilters] = useState(START_FILTERS);
 
-  // Filter states
-  const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
-    station: 'MDRS',
-    crewNumber: '',
-    reportType: 'ALL',
-    author: '',
-    searchText: ''
-  });
-
-  const fetchReports = async () => {
-    try {
-      setLoading(true);
-      const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await apiFetch(`${apiUrl}/api/reports`);
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch reports');
+  useEffect(() => {
+    let current = true; // ignore answers to a search that has since changed
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
+        const response = await apiFetch(`${apiUrl}/api/reports?${buildQuery(filters, page)}`);
+        if (!response.ok) throw new Error('Failed to fetch reports');
+        const result = await response.json();
+        if (!current) return;
+        setReports(result.data);
+        setTotal(result.total);
+        setError(null);
+      } catch (err) {
+        if (current) setError(err.message);
+      } finally {
+        if (current) setLoading(false);
       }
-
-      const data = await response.json();
-      setReports(data);
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error fetching reports:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const applyFilters = useCallback(() => {
-    let filtered = [...reports];
-
-    // Date range filter
-    if (filters.startDate) {
-      filtered = filtered.filter(report =>
-        new Date(report.report_date) >= new Date(filters.startDate)
-      );
-    }
-    if (filters.endDate) {
-      filtered = filtered.filter(report =>
-        new Date(report.report_date) <= new Date(filters.endDate)
-      );
-    }
-
-    // Station filter
-    if (filters.station !== 'ALL') {
-      filtered = filtered.filter(report =>
-        report.station === filters.station
-      );
-    }
-
-    // Crew number filter
-    if (filters.crewNumber) {
-      filtered = filtered.filter(report =>
-        report.crew_number.toLowerCase().includes(filters.crewNumber.toLowerCase())
-      );
-    }
-
-    // Report type filter
-    if (filters.reportType !== 'ALL') {
-      filtered = filtered.filter(report =>
-        report.report_type === filters.reportType
-      );
-    }
-
-    // Author filter
-    if (filters.author) {
-      filtered = filtered.filter(report =>
-        report.author.toLowerCase().includes(filters.author.toLowerCase())
-      );
-    }
-
-    // Search text filter (title, content, mission_name)
-    if (filters.searchText) {
-      const searchLower = filters.searchText.toLowerCase();
-      filtered = filtered.filter(report =>
-        report.title.toLowerCase().includes(searchLower) ||
-        report.content.toLowerCase().includes(searchLower) ||
-        report.mission_name.toLowerCase().includes(searchLower)
-      );
-    }
-
-    setFilteredReports(filtered);
-  }, [reports, filters]);
-
-  useEffect(() => {
-    fetchReports();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [applyFilters]);
+    }, 300);
+    return () => { current = false; clearTimeout(timer); };
+  }, [filters, page]);
 
   const handleFilterChange = (field, value) => {
-    setFilters(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setPage(0);
+    setFilters(prev => ({ ...prev, [field]: value }));
   };
 
   const resetFilters = () => {
-    setFilters({
-      startDate: '',
-      endDate: '',
-      station: 'MDRS',
-      crewNumber: '',
-      reportType: 'ALL',
-      author: '',
-      searchText: ''
-    });
+    setPage(0);
+    setFilters(START_FILTERS);
   };
 
-  if (loading) {
-    return <div className="view-reports-loading">Loading reports...</div>;
-  }
+  const first = page * PAGE_SIZE + 1;
+  const last = Math.min(total, (page + 1) * PAGE_SIZE);
 
-  if (error) {
-    return <div className="view-reports-error">Error: {error}</div>;
-  }
+  const pager = total > PAGE_SIZE && (
+    <div className="filter-actions">
+      <button className="reset-btn" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>Previous</button>
+      <span className="results-count">Page {page + 1} of {Math.ceil(total / PAGE_SIZE)}</span>
+      <button className="reset-btn" disabled={last >= total || loading} onClick={() => setPage(page + 1)}>Next</button>
+    </div>
+  );
 
   return (
     <div className="view-crew-reports">
@@ -229,17 +176,20 @@ const ViewCrewReports = () => {
             Reset Filters
           </button>
           <span className="results-count">
-            Showing {filteredReports.length} of {reports.length} reports
+            {loading ? 'Loading...' : total === 0 ? '0 reports' : `Showing ${first} to ${last} of ${total.toLocaleString()} reports`}
           </span>
         </div>
       </div>
 
+      {error && <div className="view-reports-error">Error: {error}</div>}
+      {pager}
+
       {/* Reports List */}
-      <div className="reports-list">
-        {filteredReports.length === 0 ? (
+      <div className="reports-list" aria-busy={loading}>
+        {reports.length === 0 ? (!loading && !error &&
           <div className="no-results">No reports found matching your criteria.</div>
         ) : (
-          filteredReports.map((report) => (
+          reports.map((report) => (
             <div key={report.report_id} className="report-card">
               <div className="report-card-header">
                 <h3>{report.title}</h3>
@@ -262,7 +212,7 @@ const ViewCrewReports = () => {
                   </tr>
                   <tr>
                     <td className="field-name">report_date</td>
-                    <td className="field-value">{new Date(report.report_date).toLocaleString()}</td>
+                    <td className="field-value">{report.report_date}</td>
                   </tr>
                   <tr>
                     <td className="field-name">station</td>
@@ -290,6 +240,7 @@ const ViewCrewReports = () => {
           ))
         )}
       </div>
+      {pager}
     </div>
   );
 };
