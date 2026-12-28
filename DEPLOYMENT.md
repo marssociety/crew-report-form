@@ -297,6 +297,35 @@ pg_dump -U crew_app crew_reports > ~/crew_reports_backup_$(date +%Y%m%d).sql
 
 ---
 
+## Nightly Backup
+
+`scripts/backup/backup_neon.py` dumps the Neon database and stores it in the private `backups` container in Azure.
+It checks the dump holds reports before storing it. Backups are deleted after 90 days. They contain personal details, so keep them private.
+
+1. In Azure Cloud Shell: `SUB=<subscription id> bash azure-backup-setup.sh` (the file is in `scripts/backup/`).
+2. On phobos, install the PostgreSQL 17 client, which must be at least as new as the Neon server:
+
+   ```bash
+   sudo apt install -y postgresql-common
+   sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+   sudo apt install -y postgresql-client-17
+   ```
+3. Put the `BACKUP_ACCOUNT` and `BACKUP_SAS` lines in `~/.crew-backup.env`, then `chmod 600 ~/.crew-backup.env`.
+4. Test it: `python3 /var/www/crew-reports/scripts/backup/backup_neon.py`. It prints `OK` and the number of reports.
+5. Run it nightly at 3:17, server time:
+
+   ```bash
+   (crontab -l 2>/dev/null; echo '17 3 * * * python3 /var/www/crew-reports/scripts/backup/backup_neon.py >> $HOME/crew-backup.log 2>&1') | crontab -
+   ```
+
+**Check it is working:** `tail -3 ~/crew-backup.log`. Nothing sends an alert if it fails. The upload token expires after one year;
+run the setup script again to replace it.
+
+**Restore:** download a `.dump` file in the Azure portal and restore it into a new, empty database, never over the live one:
+`pg_restore --no-owner --dbname "<connection string of the empty database>" crew_reports-<date>.dump`
+
+---
+
 ## Troubleshooting
 
 ### Backend won't start
