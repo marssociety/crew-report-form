@@ -22,6 +22,7 @@ import crewMembersRouter from './routes/crewMembers';
 import rolesRouter from './routes/roles';
 import crewAssignmentsRouter from './routes/crewAssignments';
 import equipmentRouter from './routes/equipment';
+import { assertAuthConfigured, login, requireLogin, adminForChanges } from './auth';
 
 const app = express();
 const port = process.env.PORT || 3001;
@@ -34,6 +35,13 @@ app.use(helmet());
 app.use(cors());
 app.use(morgan('combined'));
 app.use(express.json({ limit: '10mb' }));
+
+// Behind nginx, so the visitor's address comes from X-Forwarded-For (used to limit login attempts)
+app.set('trust proxy', 'loopback');
+
+// Everything under /api needs a signed-in session, except signing in itself
+app.post('/api/login', login);
+app.use('/api', requireLogin);
 
 // Mount routes
 app.use('/api/reports/greenhab', greenhabRouter);
@@ -48,7 +56,8 @@ app.use('/api/reports/hso-checklist', hsoChecklistRouter);
 app.use('/api/reports/checkout', checkoutRouter);
 app.use('/api/reports/food-inventory', foodInventoryRouter);
 
-// Reference data routes
+// Reference data routes: any signed-in user can read, only an administrator can change
+app.use(['/api/crews', '/api/crew-members', '/api/crew-assignments', '/api/equipment'], adminForChanges);
 app.use('/api/crews', crewsRouter);
 app.use('/api/crew-members', crewMembersRouter);
 app.use('/api/roles', rolesRouter);
@@ -179,6 +188,7 @@ app.get('/health', (_req, res) => {
 // Initialize database and start server
 const startServer = async () => {
   try {
+    assertAuthConfigured();
     await db.initialize();
     const server = app.listen(port, () => {
       console.log(`Server running on port ${port}`);
@@ -196,7 +206,7 @@ const startServer = async () => {
     process.on('SIGTERM', shutdown);
     process.on('SIGINT', shutdown);
   } catch (error) {
-    console.error('Failed to initialize database:', error);
+    console.error('Failed to start:', error);
     process.exit(1);
   }
 };

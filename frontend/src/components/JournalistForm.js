@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './JournalistForm.css';
+import { apiFetch } from '../utils/api';
 
 const JournalistForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,7 +64,7 @@ ${data.reportBody}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/journalist`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/journalist`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

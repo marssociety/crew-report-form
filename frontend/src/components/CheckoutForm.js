@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './CheckoutForm.css';
+import { apiFetch } from '../utils/api';
 
 const CHECKOUT_SECTIONS = [
   {
@@ -241,7 +242,7 @@ Cleaning fee actual: ${data.cleaningFeeActual || 'N/A'}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/checkout`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/checkout`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

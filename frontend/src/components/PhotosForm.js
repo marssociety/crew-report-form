@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './PhotosForm.css';
+import { apiFetch } from '../utils/api';
 
 const PhotosForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -100,7 +101,7 @@ ${photoList}`;
           formData.append(`captions[${index}]`, photo.caption);
         });
 
-        const response = await fetch(`${apiUrl}/api/reports/photos`, {
+        const response = await apiFetch(`${apiUrl}/api/reports/photos`, {
           method: 'POST',
           body: formData,
         });
@@ -118,7 +119,7 @@ ${photoList}`;
           generateEmailBody(data)
         );
 
-        const response = await fetch(`${apiUrl}/api/reports/photos`, {
+        const response = await apiFetch(`${apiUrl}/api/reports/photos`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

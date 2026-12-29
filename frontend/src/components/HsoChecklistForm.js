@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './HsoChecklistForm.css';
+import { apiFetch } from '../utils/api';
 
 const EQUIPMENT_TYPES = [
   'Escape ladder',
@@ -153,7 +154,7 @@ Equipment notes: ${data.equipmentNotes || 'N/A'}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/hso-checklist`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/hso-checklist`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ViewCrewReports.css';
+import { apiFetch } from '../utils/api';
 
 const ViewCrewReports = () => {
   const navigate = useNavigate();
@@ -24,7 +25,7 @@ const ViewCrewReports = () => {
     try {
       setLoading(true);
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports`);
+      const response = await apiFetch(`${apiUrl}/api/reports`);
 
       if (!response.ok) {
         throw new Error('Failed to fetch reports');

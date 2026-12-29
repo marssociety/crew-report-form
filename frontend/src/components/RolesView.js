@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './RolesView.css';
+import { apiFetch } from '../utils/api';
 
 const RolesView = () => {
   const [roles, setRoles] = useState([]);
@@ -12,7 +13,7 @@ const RolesView = () => {
       try {
         setLoading(true);
         const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-        const response = await fetch(`${apiUrl}/api/roles`);
+        const response = await apiFetch(`${apiUrl}/api/roles`);
         if (!response.ok) throw new Error('Failed to fetch roles');
         const data = await response.json();
         setRoles(data);

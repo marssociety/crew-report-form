@@ -53,7 +53,7 @@ npm install
 npm start              # Runs on http://localhost:3000
 ```
 
-Open http://localhost:3000 in your browser. Password: `hanksville`
+Open http://localhost:3000 in your browser. Sign in with the station password set in `backend/.env` (`STATION_PASSWORD`).
 
 ### Production Build
 

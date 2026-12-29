@@ -44,6 +44,12 @@ export interface ReportRow {
   updated_at: string;
 }
 
+/**
+ * This API serves only reports filed through the form. Imported archive reports
+ * (import_batch set) include unreviewed text and are never read or deleted here.
+ */
+const FORM_ONLY = 'import_batch IS NULL';
+
 export class ReportRepository {
   private db: Database;
 
@@ -90,7 +96,7 @@ export class ReportRepository {
 
   async findById(id: string): Promise<ReportRow | null> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE id = $1',
+      `SELECT * FROM reports WHERE id = $1 AND ${FORM_ONLY}`,
       [id]
     );
     return result.rows[0] || null;
@@ -98,7 +104,7 @@ export class ReportRepository {
 
   async findByType(reportType: string): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE report_type = $1 ORDER BY created_at DESC',
+      `SELECT * FROM reports WHERE report_type = $1 AND ${FORM_ONLY} ORDER BY created_at DESC`,
       [reportType]
     );
     return result.rows;
@@ -106,7 +112,7 @@ export class ReportRepository {
 
   async findByTypeAndCrewNumber(reportType: string, crewNumber: string): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE report_type = $1 AND crew_number = $2 ORDER BY created_at DESC',
+      `SELECT * FROM reports WHERE report_type = $1 AND crew_number = $2 AND ${FORM_ONLY} ORDER BY created_at DESC`,
       [reportType, crewNumber]
     );
     return result.rows;
@@ -114,14 +120,14 @@ export class ReportRepository {
 
   async findAll(): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports ORDER BY created_at DESC'
+      `SELECT * FROM reports WHERE ${FORM_ONLY} ORDER BY created_at DESC`
     );
     return result.rows;
   }
 
   async findByCrewId(crewId: number): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE crew_id = $1 ORDER BY report_date DESC, sol DESC',
+      `SELECT * FROM reports WHERE crew_id = $1 AND ${FORM_ONLY} ORDER BY report_date DESC, sol DESC`,
       [crewId]
     );
     return result.rows;
@@ -131,7 +137,7 @@ export class ReportRepository {
     const result = await this.db.query(
       `SELECT *, ts_rank(search_vector, plainto_tsquery('english', $1)) AS rank
        FROM reports
-       WHERE search_vector @@ plainto_tsquery('english', $1)
+       WHERE search_vector @@ plainto_tsquery('english', $1) AND ${FORM_ONLY}
        ORDER BY rank DESC
        LIMIT 50`,
       [query]
@@ -141,7 +147,7 @@ export class ReportRepository {
 
   async delete(id: string): Promise<boolean> {
     const result = await this.db.query(
-      'DELETE FROM reports WHERE id = $1',
+      `DELETE FROM reports WHERE id = $1 AND ${FORM_ONLY}`,
       [id]
     );
     return (result.rowCount ?? 0) > 0;

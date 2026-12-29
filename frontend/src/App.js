@@ -18,6 +18,7 @@ import { CrewsList, CrewRoster } from './components/CrewsView';
 import RolesView from './components/RolesView';
 import EquipmentView from './components/EquipmentView';
 import MarsFlag from './Flag-Mars.svg';
+import { isSignedIn, signIn } from './utils/api';
 import './App.css';
 
 const FORM_ROUTES = [
@@ -26,21 +27,23 @@ const FORM_ROUTES = [
 ];
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => sessionStorage.getItem('crew-reports-auth') === 'true'
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(isSignedIn);
+  const [signingIn, setSigningIn] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const location = useLocation();
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (passwordInput === 'hanksville') {
+    setSigningIn(true);
+    const result = await signIn(passwordInput);
+    setSigningIn(false);
+    if (result.ok) {
       setIsAuthenticated(true);
-      sessionStorage.setItem('crew-reports-auth', 'true');
+      setPasswordInput('');
       setPasswordError('');
     } else {
-      setPasswordError('Incorrect password');
+      setPasswordError(result.message);
     }
   };
 
@@ -60,7 +63,7 @@ function App() {
               className="login-input"
               autoFocus
             />
-            <button type="submit" className="login-button">Enter</button>
+            <button type="submit" className="login-button" disabled={signingIn}>Enter</button>
             {passwordError && <p className="login-error">{passwordError}</p>}
           </form>
         </div>

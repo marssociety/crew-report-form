@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { v4 as uuidv4 } from 'uuid';
 import './CrewReport.css';
+import { apiFetch } from '../utils/api';
 
 const CrewReportForm = () => {
   const [submitStatus, setSubmitStatus] = useState(null);
@@ -45,7 +46,7 @@ const CrewReportForm = () => {
       setSubmitStatus('submitting');
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports`, {
+      const response = await apiFetch(`${apiUrl}/api/reports`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

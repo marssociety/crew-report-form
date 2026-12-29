@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { ReportRepository } from '../database/reportRepository';
 import { validateSubmission } from '../validation';
+import { requireAdmin } from '../auth';
 
 const reportRepo = new ReportRepository();
 
@@ -110,8 +111,8 @@ export function createReportRouter(reportType: string, displayName: string): exp
     }
   });
 
-  // Delete a report
-  router.delete('/:id', async (req: Request, res: Response) => {
+  // Delete a report filed through this form. Administrators only; archive reports cannot be deleted here.
+  router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     try {
       const deleted = await reportRepo.delete(req.params.id);
       if (!deleted) {

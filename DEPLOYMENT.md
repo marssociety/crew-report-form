@@ -78,7 +78,15 @@ cat > .env << EOF
 NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://crew_app:YOUR_SECURE_PASSWORD@localhost:5432/crew_reports
+STATION_PASSWORD=CHOOSE_A_NEW_STATION_PASSWORD
+ADMIN_PASSWORD=CHOOSE_A_LONGER_ADMIN_PASSWORD
+SESSION_SECRET=PASTE_OUTPUT_OF_openssl_rand_-hex_32
 EOF
+chmod 600 .env
+
+# The server will not start without STATION_PASSWORD (8+ characters) and SESSION_SECRET (32+).
+# ADMIN_PASSWORD (12+) is optional: without it nobody can delete reports or edit crews.
+# Do not reuse the old station password. It was published in this repository.
 
 # Build TypeScript
 npm run build

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './FoodInventoryForm.css';
+import { apiFetch } from '../utils/api';
 
 const FOOD_INVENTORY_TEMPLATE = [
   { category: 'Baking', items: [
@@ -172,7 +173,7 @@ Sol: ${data.sol}
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/food-inventory`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/food-inventory`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

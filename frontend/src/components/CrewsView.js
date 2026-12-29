@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import './CrewsView.css';
+import { apiFetch } from '../utils/api';
 
 const CrewRoster = () => {
   const { id } = useParams();
@@ -16,8 +17,8 @@ const CrewRoster = () => {
         setLoading(true);
         const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
         const [crewRes, rosterRes] = await Promise.all([
-          fetch(`${apiUrl}/api/crews/${id}`),
-          fetch(`${apiUrl}/api/crews/${id}/roster`),
+          apiFetch(`${apiUrl}/api/crews/${id}`),
+          apiFetch(`${apiUrl}/api/crews/${id}/roster`),
         ]);
 
         if (!crewRes.ok) throw new Error('Failed to fetch crew');
@@ -111,7 +112,7 @@ const CrewsList = () => {
       try {
         setLoading(true);
         const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-        const response = await fetch(`${apiUrl}/api/crews`);
+        const response = await apiFetch(`${apiUrl}/api/crews`);
         if (!response.ok) throw new Error('Failed to fetch crews');
         const data = await response.json();
         setCrews(data);

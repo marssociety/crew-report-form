@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './GreenHabReport.css';
+import { apiFetch } from '../utils/api';
 
 const GreenHabReportForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -104,7 +105,7 @@ ${data.attachedPictures ? 'Attached pictures included.' : ''}`;
       );
 
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/reports/greenhab`, {
+      const response = await apiFetch(`${apiUrl}/api/reports/greenhab`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
