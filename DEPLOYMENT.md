@@ -141,6 +141,7 @@ An administrator sets the database up with two commands, run in `backend/` after
 | Command | Applies | What it does |
 |---|---|---|
 | `npm run migrate` | `src/database/schema.sql` | Creates the tables, indexes, triggers and views that are missing. Changes nothing that already exists. |
+| `npm run migrate:rules` | `src/database/report_rules.sql` | Changes the rule against sending a report twice, on a database made before 30 December 2026. |
 | `npm run migrate:access` | `src/database/form_access.sql` | Creates the `form_reports` view and the `form_submitter` group role, and grants that role what the form needs. |
 
 Both are safe to repeat, and each runs in one transaction, so it is applied completely or not at all.

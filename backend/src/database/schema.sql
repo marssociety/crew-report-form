@@ -257,12 +257,17 @@ CREATE INDEX IF NOT EXISTS idx_reports_field_season   ON reports(field_season);
 -- Dedup indexes: one report of each type per station, crew, date and sol, for reports
 -- filed through the form (import_batch IS NULL). Imported reports are left out because
 -- the archive holds several of one type on one day.
+-- A crew can go out twice in a day, so EVA requests and reports are told apart by their EVA
+-- number. Photographs can be sent in several reports, told apart by their captions and text.
+-- A database with the older rule is changed by report_rules.sql, because this file only adds.
 -- KEEP THESE TWO NAMES. An index is only made when its name is missing, so the names are
 -- what stops a second, conflicting rule from being added to the archive database.
 DO $$
 BEGIN
     CREATE UNIQUE INDEX idx_reports_dedup
-        ON reports(station, report_type, crew_number, report_date, sol)
+        ON reports(station, report_type, crew_number, report_date, sol,
+          (CASE WHEN report_type IN ('eva_report', 'eva_request') THEN coalesce(report_data->>'eva_number', '')
+               WHEN report_type = 'photos_of_the_day' THEN md5(coalesce(email_body, '') || coalesce(content, '')) ELSE '' END))
         WHERE sol IS NOT NULL AND import_batch IS NULL;
 EXCEPTION
     WHEN duplicate_table THEN NULL;
@@ -275,7 +280,9 @@ $$;
 DO $$
 BEGIN
     CREATE UNIQUE INDEX idx_reports_dedup_no_sol
-        ON reports(station, report_type, crew_number, report_date)
+        ON reports(station, report_type, crew_number, report_date,
+          (CASE WHEN report_type IN ('eva_report', 'eva_request') THEN coalesce(report_data->>'eva_number', '')
+               WHEN report_type = 'photos_of_the_day' THEN md5(coalesce(email_body, '') || coalesce(content, '')) ELSE '' END))
         WHERE sol IS NULL AND import_batch IS NULL;
 EXCEPTION
     WHEN duplicate_table THEN NULL;

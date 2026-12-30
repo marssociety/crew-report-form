@@ -17,7 +17,17 @@ test('schema.sql keeps the two dedup index names the archive database relies on'
   assert.equal(sql.match(/CREATE UNIQUE INDEX idx_reports_dedup ON reports/g)?.length, 1);
   assert.equal(sql.match(/CREATE UNIQUE INDEX idx_reports_dedup_no_sol ON reports/g)?.length, 1);
   // Both apply to form reports only, as the archive's do
-  assert.equal(sql.match(/CREATE UNIQUE INDEX idx_reports_dedup\w* ON reports\([^)]+\) WHERE [^;]*import_batch IS NULL/g)?.length, 2);
+  assert.equal(sql.match(/CREATE UNIQUE INDEX idx_reports_dedup\w* ON reports\(.+? WHERE [^;]*import_batch IS NULL/g)?.length, 2);
+  // Two EVAs on one day, and photographs in two reports, are not duplicates
+  assert.equal(sql.match(/eva_number/g)?.length, 2);
+  assert.equal(sql.match(/md5\(coalesce\(email_body/g)?.length, 2);
+});
+
+test('report_rules.sql gives the same rule as schema.sql, and drops nothing but the two old indexes', () => {
+  const rules = statements('report_rules.sql');
+  const rule = (sql: string) => sql.match(/\(CASE WHEN report_type.+? END\)/g) ?? [];
+  assert.equal(new Set([...rule(rules), ...rule(statements('schema.sql'))]).size, 1);
+  assert.deepEqual(rules.match(/DROP \w+ IF EXISTS \w+/g), ['DROP INDEX IF EXISTS idx_reports_dedup', 'DROP INDEX IF EXISTS idx_reports_dedup_no_sol']);
 });
 
 test('schema.sql only adds: it never drops, renames or empties anything', () => {

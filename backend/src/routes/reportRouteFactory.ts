@@ -86,10 +86,12 @@ export function createReportRouter(reportType: string, displayName: string, opti
     } catch (error) {
       if (options.onError?.(error, res)) return;
       if (isDuplicate(error)) {
-        // One report of each type per station, crew, date and sol. It cannot be replaced from here.
+        // One report of each type per station, crew, date and sol, except that EVAs are told apart by
+        // their number and photo reports by their content. It cannot be replaced from here.
+        const same = reportType.startsWith('eva_') ? 'EVA number, station, crew, date and sol' : 'station, crew, date and sol';
         return res.status(409).json({
           success: false,
-          message: `A ${displayName} report for this station, crew, date and sol has already been submitted, so this one was not saved.`,
+          message: `${displayName}: one for this ${same} has already been submitted, so this one was not saved. To change it, tell Mission Support.`,
         });
       }
       if (isBadValue(error)) {

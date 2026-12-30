@@ -9,15 +9,17 @@ import { Client } from 'pg';
  *                            missing and changes nothing that already exists.
  *   npm run migrate:access   form_access.sql: the form_reports view and the form_submitter
  *                            group role with its grants.
+ *   npm run migrate:rules    report_rules.sql: changes the rule against sending a report twice,
+ *                            on a database made before 30 December 2026.
  *
- * Both need a login that owns the tables. Give it in MIGRATE_DATABASE_URL, so that the
+ * They need a login that owns the tables. Give it in MIGRATE_DATABASE_URL, so that the
  * server's own DATABASE_URL can be the limited login. DATABASE_URL is used only when
  * MIGRATE_DATABASE_URL is not set, which suits a local development database.
  *
  * Each file runs in one transaction: it is applied completely or not at all.
  */
 
-export const STEPS = { schema: 'schema.sql', access: 'form_access.sql' } as const;
+export const STEPS = { schema: 'schema.sql', access: 'form_access.sql', rules: 'report_rules.sql' } as const;
 export type Step = keyof typeof STEPS;
 
 export function pickConnection(env: NodeJS.ProcessEnv): { name: string; url: string } {

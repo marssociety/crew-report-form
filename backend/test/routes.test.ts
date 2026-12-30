@@ -181,7 +181,7 @@ test('a second report of the same type for the same station, crew, date and sol 
   const r = await call('POST', '/api/reports/eva', EVA);
   assert.equal(r.status, 409);
   assert.equal(r.body.success, false);
-  assert.match(r.body.message, /^A EVA Report report for this station, crew, date and sol has already been submitted/);
+  assert.match(r.body.message, /^EVA Report: one for this EVA number, station, crew, date and sol has already been submitted/);
   assert.doesNotMatch(r.body.message, /idx_reports_dedup|duplicate key/);
 });
 
