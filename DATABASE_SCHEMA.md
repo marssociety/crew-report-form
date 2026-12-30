@@ -3,6 +3,11 @@
 **Created:** 2026-03-03
 **Status:** Draft for review
 
+> **This is the March 2026 design draft and is out of date.** The form now shares its database with the crew report
+> archive, which has changed these tables: missions are identified by station, crew number and rotation, the dedup
+> rules cover form reports only, and the archive has review tables of its own. What the form applies is in
+> `backend/src/database/schema.sql` and `backend/src/database/form_access.sql`. See `DEPLOYMENT.md`, "Database setup".
+
 ---
 
 ## Overview

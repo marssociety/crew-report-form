@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Dump the crew reports database and store it in a private Azure container.
 
-Reads DATABASE_URL from backend/.env, and BACKUP_ACCOUNT and BACKUP_SAS from ~/.crew-backup.env.
+Reads BACKUP_DATABASE_URL, BACKUP_ACCOUNT and BACKUP_SAS from ~/.crew-backup.env.
+The backup needs a login that can read every table. The form's own login in backend/.env is
+limited to the form's reports and cannot, so the backup has a connection setting of its own.
+If BACKUP_DATABASE_URL is not set, DATABASE_URL from backend/.env is used, as before.
 The token can only add new files, so this server cannot read, change or delete old backups.
 Exits with an error, and says why, unless the backup was checked and stored.
 """
@@ -27,6 +30,10 @@ def connection(url):
     if "sslmode" in q: env["PGSSLMODE"] = q["sslmode"]
     return {**os.environ, **env}
 
+def database_url(cfg, form_env):
+    """The backup's own connection if it has one, otherwise the form's."""
+    return cfg.get("BACKUP_DATABASE_URL") or settings(form_env)["DATABASE_URL"]
+
 def run(*cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, timeout=1800, **kw)
     if r.returncode: raise RuntimeError(f"{pathlib.Path(cmd[0]).name} failed: {r.stderr.decode(errors='replace').strip()[:500]}")
@@ -42,7 +49,7 @@ def count_reports(path):
 
 def main():
     cfg = settings(pathlib.Path.home() / ".crew-backup.env")
-    db = settings(ROOT / "backend/.env")["DATABASE_URL"]
+    db = database_url(cfg, ROOT / "backend/.env")
     now = dt.datetime.now(dt.timezone.utc)
     with tempfile.TemporaryDirectory() as tmp:   # readable by this user only, removed at the end
         path = os.path.join(tmp, "crew_reports.dump")
