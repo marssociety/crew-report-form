@@ -8,7 +8,7 @@ import { validateSubmission, REPORT_TYPES, ALL_ACCEPTED_TYPES } from './validati
 import Database from './database/database';
 import { ReportRepository } from './database/reportRepository';
 import { checkDatabase, describeProblems } from './database/startupCheck';
-import { sendDbError } from './routes/responses';
+import { isReportId, sendDbError } from './routes/responses';
 import greenhabRouter from './routes/greenhab';
 import solSummaryRouter from './routes/solSummary';
 import operationsRouter from './routes/operations';
@@ -160,7 +160,7 @@ app.get('/api/reports', async (req, res) => {
 // Get specific report by ID (used by CrewReportView.js)
 app.get('/api/reports/:id', async (req, res) => {
   try {
-    const report = await reportRepo.findById(req.params.id);
+    const report = isReportId(req.params.id) ? await reportRepo.findById(req.params.id) : null;
     if (!report) {
       return res.status(404).json({ error: 'Report not found' });
     }
@@ -185,11 +185,9 @@ app.get('/api/reports/:id', async (req, res) => {
       created_at: report.created_at,
     });
   } catch (error) {
+    // The database's own message stays in the log. It can name tables and columns.
     console.error('Error retrieving report:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve report',
-      message: error instanceof Error ? error.message : 'Unknown error',
-    });
+    res.status(500).json({ error: 'Failed to retrieve report' });
   }
 });
 

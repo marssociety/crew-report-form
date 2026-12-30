@@ -34,6 +34,13 @@ export const isPermissionDenied = (error: unknown) => code(error) === '42501';
 /** PostgreSQL refused a row because one like it is already there. */
 export const isDuplicate = (error: unknown) => code(error) === '23505';
 
+/** PostgreSQL could not read a value as the date or number its column holds (class 22, data exception). */
+export const isBadValue = (error: unknown) => /^22/.test(code(error) || '');
+
+/** Report ids are UUIDs. Anything else cannot be a report, so it is "not found" without asking the database. */
+export const isReportId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 /**
  * Answer for a failed query. The limited database login cannot read everything a
  * stand-alone installation could (people, for one), so a refusal by the database gets a

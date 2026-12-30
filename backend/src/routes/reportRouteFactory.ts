@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import { ReportRepository } from '../database/reportRepository';
 import { validateSubmission } from '../validation';
-import { isDuplicate, refuse, REPORTS_ARE_NOT_DELETED } from './responses';
+import { isBadValue, isDuplicate, isReportId, refuse, REPORTS_ARE_NOT_DELETED } from './responses';
 
 const reportRepo = new ReportRepository();
 
@@ -19,7 +19,11 @@ export function createReportRouter(reportType: string, displayName: string): exp
       // Validate with AJV
       const validation = validateSubmission(body);
       if (!validation.valid) {
-        return res.status(400).json({ success: false, errors: validation.errors });
+        return res.status(400).json({
+          success: false,
+          ...(validation.message ? { message: validation.message } : {}),
+          errors: validation.errors,
+        });
       }
 
       const id = await reportRepo.save({
@@ -66,6 +70,13 @@ export function createReportRouter(reportType: string, displayName: string): exp
           message: `A ${displayName} report for this station, crew, date and sol has already been submitted, so this one was not saved.`,
         });
       }
+      if (isBadValue(error)) {
+        // For example a report date that is not a date. Say so, instead of "Internal server error".
+        return res.status(400).json({
+          success: false,
+          message: 'A date or number in this report is not valid, so it was not saved. Check the report date and the sol.',
+        });
+      }
       console.error(`Error submitting ${displayName} report:`, error);
       res.status(500).json({ success: false, message: 'Internal server error' });
     }
@@ -107,7 +118,7 @@ export function createReportRouter(reportType: string, displayName: string): exp
   // Get specific report by ID
   router.get('/:id', async (req: Request, res: Response) => {
     try {
-      const report = await reportRepo.findById(req.params.id);
+      const report = isReportId(req.params.id) ? await reportRepo.findById(req.params.id) : null;
       if (!report) {
         return res.status(404).json({ success: false, message: `${displayName} report not found` });
       }

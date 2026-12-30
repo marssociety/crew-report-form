@@ -150,6 +150,14 @@ missions, people, crew roles or equipment. `ADMIN_PASSWORD` therefore no longer 
 missions at one station. Add `?station=MDRS` to narrow it down. A second report of the same type for the same
 station, crew, date and sol is answered with a 409.
 
+A report is accepted only for a station in the form's own list (`STATIONS`, kept the same in
+`frontend/src/utils/stations.js` and `backend/src/validation.ts`), with a crew number that is a whole number
+from 1 to 9999, and with a report date that is a real calendar date from 2000 to 2100. Anything else is answered
+with a 400 and a message. The reason: the archive's nightly queue step makes a mission from a new report's
+station and crew number, and the public site lists every mission, including those still under review, so those
+two fields are seen by the public before anyone has reviewed the report. A date such as `infinity`, which
+PostgreSQL accepts, would stop that queue step for every report.
+
 ---
 
 ## Environment Variables

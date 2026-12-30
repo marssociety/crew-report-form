@@ -58,8 +58,9 @@ export const CREW_COLUMNS = [
 // Dates as written (2026-01-31), not as timestamps that depend on the server's time zone
 const CREW_FIELDS = CREW_COLUMNS.map(c => (c.endsWith('_date') ? `${c}::text AS ${c}` : c)).join(', ');
 const SELECT_CREW = `SELECT ${CREW_FIELDS} FROM crews`;
-// Crew numbers are text. Order them as numbers, so that 9 comes before 10.
-const CREW_ORDER = `station, (substring(crew_number from '^[0-9]+'))::int NULLS LAST, crew_number, rotation`;
+// Crew numbers are text. Order them as numbers, so that 9 comes before 10. As numeric and
+// not as int: one over-long crew number would otherwise make every listing fail.
+const CREW_ORDER = `station, (substring(crew_number from '^[0-9]+'))::numeric NULLS LAST, crew_number, rotation`;
 
 /**
  * Missions are read here and managed in the archive review tool. The API refuses every
