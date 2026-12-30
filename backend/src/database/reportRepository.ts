@@ -54,6 +54,13 @@ export interface ReportFilters {
   q?: string;
 }
 
+/**
+ * This API serves only reports filed through the form. Imported archive reports
+ * (import_batch set) include text that has not been reviewed for publication,
+ * so they are never read or deleted here.
+ */
+const FORM_ONLY = 'import_batch IS NULL';
+
 export class ReportRepository {
   private db: Database;
 
@@ -100,7 +107,7 @@ export class ReportRepository {
 
   async findById(id: string): Promise<ReportRow | null> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE id = $1',
+      `SELECT * FROM reports WHERE id = $1 AND ${FORM_ONLY}`,
       [id]
     );
     return result.rows[0] || null;
@@ -108,7 +115,7 @@ export class ReportRepository {
 
   async findByType(reportType: string): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE report_type = $1 ORDER BY created_at DESC',
+      `SELECT * FROM reports WHERE report_type = $1 AND ${FORM_ONLY} ORDER BY created_at DESC`,
       [reportType]
     );
     return result.rows;
@@ -116,7 +123,7 @@ export class ReportRepository {
 
   async findByTypeAndCrewNumber(reportType: string, crewNumber: string): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE report_type = $1 AND crew_number = $2 ORDER BY created_at DESC',
+      `SELECT * FROM reports WHERE report_type = $1 AND crew_number = $2 AND ${FORM_ONLY} ORDER BY created_at DESC`,
       [reportType, crewNumber]
     );
     return result.rows;
@@ -124,7 +131,7 @@ export class ReportRepository {
 
   /** One page of the report list, newest report date first. Leaves out the text, which can be large. */
   async list(filters: ReportFilters, limit: number, offset: number): Promise<{ rows: ReportRow[]; total: number }> {
-    const where: string[] = [];
+    const where: string[] = [FORM_ONLY];
     const params: unknown[] = [];
     const add = (sql: string, value: unknown) => {
       params.push(value);
@@ -141,7 +148,7 @@ export class ReportRepository {
     if (filters.author) add('author ILIKE ?', contains(filters.author));
     if (filters.q) add('(title ILIKE ? OR content ILIKE ? OR email_body ILIKE ? OR mission_name ILIKE ?)', contains(filters.q));
 
-    const condition = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const condition = `WHERE ${where.join(' AND ')}`;
     const [page, count] = await Promise.all([
       this.db.query(
         `SELECT id, title, author, station, mission_name, crew_number, mission_type,
@@ -158,7 +165,7 @@ export class ReportRepository {
 
   async findByCrewId(crewId: number): Promise<ReportRow[]> {
     const result = await this.db.query(
-      'SELECT * FROM reports WHERE crew_id = $1 ORDER BY report_date DESC, sol DESC',
+      `SELECT * FROM reports WHERE crew_id = $1 AND ${FORM_ONLY} ORDER BY report_date DESC, sol DESC`,
       [crewId]
     );
     return result.rows;
@@ -168,7 +175,7 @@ export class ReportRepository {
     const result = await this.db.query(
       `SELECT *, ts_rank(search_vector, plainto_tsquery('english', $1)) AS rank
        FROM reports
-       WHERE search_vector @@ plainto_tsquery('english', $1)
+       WHERE search_vector @@ plainto_tsquery('english', $1) AND ${FORM_ONLY}
        ORDER BY rank DESC
        LIMIT 50`,
       [query]
@@ -178,7 +185,7 @@ export class ReportRepository {
 
   async delete(id: string): Promise<boolean> {
     const result = await this.db.query(
-      'DELETE FROM reports WHERE id = $1',
+      `DELETE FROM reports WHERE id = $1 AND ${FORM_ONLY}`,
       [id]
     );
     return (result.rowCount ?? 0) > 0;
