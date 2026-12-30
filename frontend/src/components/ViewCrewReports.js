@@ -9,7 +9,7 @@ const PAGE_SIZE = 50;
 const START_FILTERS = {
   startDate: '',
   endDate: '',
-  station: 'MDRS',
+  station: 'ALL',
   crewNumber: '',
   reportType: 'ALL',
   author: '',
@@ -70,6 +70,7 @@ const ViewCrewReports = () => {
     setFilters(START_FILTERS);
   };
 
+  const searching = Object.keys(START_FILTERS).some((k) => filters[k] !== START_FILTERS[k]);
   const first = page * PAGE_SIZE + 1;
   const last = Math.min(total, (page + 1) * PAGE_SIZE);
 
@@ -83,7 +84,11 @@ const ViewCrewReports = () => {
 
   return (
     <div className="view-crew-reports">
-      <h1>Crew Reports</h1>
+      <h1>Reports filed with this form</h1>
+      <p className="view-reports-intro">
+        Every report filed here is listed below. Reports from past missions are in the{' '}
+        <a href="/archive/">Crew Report Archive</a>.
+      </p>
 
       {/* Search and Filter Section */}
       <div className="filters-section">
@@ -187,7 +192,12 @@ const ViewCrewReports = () => {
       {/* Reports List */}
       <div className="reports-list" aria-busy={loading}>
         {reports.length === 0 ? (!loading && !error &&
-          <div className="no-results">No reports found matching your criteria.</div>
+          <div className="no-results">
+            {searching
+              ? 'No report filed with this form matches your search.'
+              : 'No report has been filed with this form yet.'}{' '}
+            For past missions, search the <a href="/archive/">Crew Report Archive</a>.
+          </div>
         ) : (
           reports.map((report) => (
             <div key={report.report_id} className="report-card">

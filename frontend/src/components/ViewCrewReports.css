@@ -10,6 +10,15 @@
   font-size: 2rem;
 }
 
+.view-crew-reports h1 {
+  margin-bottom: 0.5rem;
+}
+
+.view-reports-intro {
+  margin-bottom: 2rem;
+  color: #555;
+}
+
 .view-reports-loading,
 .view-reports-error {
   text-align: center;
