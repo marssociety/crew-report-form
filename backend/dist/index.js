@@ -8,9 +8,12 @@ const cors_1 = __importDefault(require("cors"));
 const helmet_1 = __importDefault(require("helmet"));
 const morgan_1 = __importDefault(require("morgan"));
 const report_schema_json_1 = __importDefault(require("./report_schema.json"));
+const auth_1 = require("./auth");
 const validation_1 = require("./validation");
 const database_1 = __importDefault(require("./database/database"));
 const reportRepository_1 = require("./database/reportRepository");
+const startupCheck_1 = require("./database/startupCheck");
+const responses_1 = require("./routes/responses");
 const greenhab_1 = __importDefault(require("./routes/greenhab"));
 const solSummary_1 = __importDefault(require("./routes/solSummary"));
 const operations_1 = __importDefault(require("./routes/operations"));
@@ -29,12 +32,20 @@ const crewAssignments_1 = __importDefault(require("./routes/crewAssignments"));
 const equipment_1 = __importDefault(require("./routes/equipment"));
 const app = (0, express_1.default)();
 const port = process.env.PORT || 3001;
-// Initialize database
 const db = database_1.default.getInstance();
 const reportRepo = new reportRepository_1.ReportRepository();
+// Stops the server here if no password is set, rather than running without a login
+const auth = (0, auth_1.createAuth)({
+    stationPassword: process.env.STATION_PASSWORD,
+    adminPassword: process.env.ADMIN_PASSWORD,
+});
+app.set('trust proxy', 'loopback'); // Nginx on this machine; gives the login limiter the real address
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)());
 app.use((0, morgan_1.default)('combined'));
+// Everything under /api needs a login, except logging in
+app.post('/api/login', auth.login);
+app.use('/api', auth.requireLogin);
 app.use(express_1.default.json({ limit: '10mb' }));
 // Mount routes
 app.use('/api/reports/greenhab', greenhab_1.default);
@@ -94,38 +105,51 @@ app.get('/api/reports/search', async (req, res) => {
         res.status(500).json({ error: 'Search failed' });
     }
 });
-// Get all reports (used by ViewCrewReports.js)
-app.get('/api/reports', async (_req, res) => {
+// One page of reports (used by ViewCrewReports.js)
+// Query: limit (up to 200), offset, station, type, from, to, crew, author, q
+app.get('/api/reports', async (req, res) => {
     try {
-        const reports = await reportRepo.findAll();
-        // Map id → report_id for frontend compatibility
-        const mapped = reports.map(r => ({
-            report_id: r.id,
-            title: r.title || `${r.report_type} report`,
-            author: r.author || '',
-            station: r.station || 'MDRS',
-            mission_name: r.mission_name || '',
-            crew_number: r.crew_number,
-            mission_type: r.mission_type || '',
-            report_date: r.report_date,
-            report_type: r.report_type,
-            sol: r.sol,
-            content: r.content || r.email_body || '',
-        }));
-        res.json(mapped);
+        const text = (name) => {
+            const v = req.query[name];
+            return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+        };
+        const whole = (name, fallback) => {
+            const v = text(name);
+            return v && /^\d{1,9}$/.test(v) ? Number(v) : fallback;
+        };
+        const day = (v) => v === undefined || (/^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) &&
+            new Date(v).toISOString().startsWith(v));
+        const [from, to] = [text('from'), text('to')];
+        if (!day(from) || !day(to)) {
+            return res.status(400).json({ error: 'from and to must be dates like 2026-01-31' });
+        }
+        const { rows, total } = await reportRepo.list({ station: text('station'), type: text('type'), from, to, crew: text('crew'), author: text('author'), q: text('q') }, Math.min(Math.max(whole('limit', 50), 1), 200), whole('offset', 0));
+        res.json({
+            success: true,
+            total,
+            data: rows.map(r => ({
+                report_id: r.id,
+                title: r.title || `${r.report_type} report`,
+                author: r.author || '',
+                station: r.station || 'MDRS',
+                mission_name: r.mission_name || '',
+                crew_number: r.crew_number,
+                mission_type: r.mission_type || '',
+                report_date: r.report_date,
+                report_type: r.report_type,
+                sol: r.sol,
+            })),
+        });
     }
     catch (error) {
         console.error('Error retrieving reports:', error);
-        res.status(500).json({
-            error: 'Failed to retrieve reports',
-            message: error instanceof Error ? error.message : 'Unknown error',
-        });
+        res.status(500).json({ error: 'Failed to retrieve reports' });
     }
 });
 // Get specific report by ID (used by CrewReportView.js)
 app.get('/api/reports/:id', async (req, res) => {
     try {
-        const report = await reportRepo.findById(req.params.id);
+        const report = (0, responses_1.isReportId)(req.params.id) ? await reportRepo.findById(req.params.id) : null;
         if (!report) {
             return res.status(404).json({ error: 'Report not found' });
         }
@@ -151,11 +175,9 @@ app.get('/api/reports/:id', async (req, res) => {
         });
     }
     catch (error) {
+        // The database's own message stays in the log. It can name tables and columns.
         console.error('Error retrieving report:', error);
-        res.status(500).json({
-            error: 'Failed to retrieve report',
-            message: error instanceof Error ? error.message : 'Unknown error',
-        });
+        res.status(500).json({ error: 'Failed to retrieve report' });
     }
 });
 // Archive statistics
@@ -165,20 +187,34 @@ app.get('/api/stats', async (_req, res) => {
         res.json({ success: true, data: result.rows[0] || {} });
     }
     catch (error) {
-        console.error('Error fetching stats:', error);
-        res.status(500).json({ error: 'Failed to fetch stats' });
+        (0, responses_1.sendDbError)(res, error, 'Archive statistics');
     }
 });
 app.get('/health', (_req, res) => {
     res.json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
-// Initialize database and start server
+// Check the database, then start. The server changes nothing in the database's structure:
+// an administrator applies the schema with "npm run migrate".
 const startServer = async () => {
     try {
-        await db.initialize();
+        let check;
+        try {
+            check = await (0, startupCheck_1.checkDatabase)((sql, params) => db.query(sql, params));
+        }
+        catch (error) {
+            // pg error messages do not include the connection string or password
+            console.error(`The database could not be reached or checked, so the server has not started: ${error instanceof Error ? error.message : error}`);
+            console.error('Check DATABASE_URL.');
+            process.exit(1);
+        }
+        if (check.problems.length) {
+            console.error((0, startupCheck_1.describeProblems)(check.problems));
+            process.exit(1);
+        }
+        check.warnings.forEach(warning => console.warn(`Warning: ${warning}`));
         const server = app.listen(port, () => {
             console.log(`Server running on port ${port}`);
-            console.log('Database initialized and connected');
+            console.log('Database connected and ready');
         });
         // Graceful shutdown
         const shutdown = async () => {
@@ -191,7 +227,7 @@ const startServer = async () => {
         process.on('SIGINT', shutdown);
     }
     catch (error) {
-        console.error('Failed to initialize database:', error);
+        console.error('Failed to start the server:', error);
         process.exit(1);
     }
 };

@@ -4,6 +4,7 @@ import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './EvaReportForm.css';
 import { apiFetch } from '../utils/api';
+import { dayMonthYear, today } from '../utils/dates';
 
 const EvaReportForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -19,7 +20,7 @@ const EvaReportForm = () => {
       crewNumber: '',
       position: '',
       reportPreparedBy: '',
-      date: new Date().toISOString().split('T')[0],
+      date: today(),
       sol: '',
       evaNumber: '',
       purposeOfEva: '',
@@ -40,14 +41,14 @@ const EvaReportForm = () => {
   const generateEmailSubject = () => {
     const crewNum = watchedData.crewNumber || 'NNN';
     const date = watchedData.date
-      ? new Date(watchedData.date).toLocaleDateString('en-GB')
+      ? dayMonthYear(watchedData.date)
       : 'dd-MM-yyyy';
     return `Crew ${crewNum} EVA Report ${date}`;
   };
 
   const generateEmailBody = (data) => {
     const formatDate = (dateStr) => {
-      return dateStr ? new Date(dateStr).toLocaleDateString('en-GB') : 'dd-MM-yyyy';
+      return dateStr ? dayMonthYear(dateStr) : 'dd-MM-yyyy';
     };
 
     return `Report title: EVA Report

@@ -4,6 +4,7 @@ import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './FoodInventoryForm.css';
 import { apiFetch } from '../utils/api';
+import { dayMonthYear, today } from '../utils/dates';
 
 const FOOD_INVENTORY_TEMPLATE = [
   { category: 'Baking', items: [
@@ -97,7 +98,7 @@ const FoodInventoryForm = () => {
       crewNumber: '',
       position: '',
       reportPreparedBy: '',
-      date: new Date().toISOString().split('T')[0],
+      date: today(),
       sol: '',
       food: buildFoodDefaults(),
     }
@@ -108,14 +109,14 @@ const FoodInventoryForm = () => {
   const generateEmailSubject = () => {
     const crewNum = watchedData.crewNumber || 'NNN';
     const date = watchedData.date
-      ? new Date(watchedData.date).toLocaleDateString('en-GB')
+      ? dayMonthYear(watchedData.date)
       : 'dd-MM-yyyy';
     return `Crew ${crewNum} Food Inventory ${date}`;
   };
 
   const generateEmailBody = (data) => {
     const formatDate = (dateStr) => {
-      return dateStr ? new Date(dateStr).toLocaleDateString('en-GB') : 'dd-MM-yyyy';
+      return dateStr ? dayMonthYear(dateStr) : 'dd-MM-yyyy';
     };
 
     let body = `Report title: Food Inventory

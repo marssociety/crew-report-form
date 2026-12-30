@@ -1,6 +1,7 @@
 import Ajv, { ValidateFunction, ErrorObject } from 'ajv';
 import addFormats from 'ajv-formats';
 import reportSchema from './report_schema.json';
+import { label } from './reportText';
 
 // Canonical (preferred/stored) report_type values per MDRS definitive field specs
 const REPORT_TYPES = [
@@ -100,6 +101,41 @@ const fullReportValidator: ValidateFunction = ajv.compile(reportSchema);
 export function validateFullReport(report: unknown): ValidationResult {
   const valid = fullReportValidator(report);
   return { valid: !!valid, errors: valid ? null : fullReportValidator.errors };
+}
+
+// --- Tidying what the browser sends ---
+
+/**
+ * Browsers send an untouched field as empty text and a number as text. Neither is an answer of
+ * the wrong kind, so take out the empty fields and read the numbers before checking. Required
+ * fields are still required: an empty one is then missing.
+ */
+export function tidyRoleData(reportType: string, data: Record<string, unknown>): Record<string, unknown> {
+  const canonical = normalizeReportType(reportType);
+  const definitions = (reportSchema as { definitions: Record<string, { properties?: Record<string, { type?: string }> }> }).definitions;
+  const fields = definitions[`${TYPE_TO_DEFINITION[canonical] || canonical}_specific`]?.properties ?? {};
+  const tidy: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) continue;
+    const type = fields[key]?.type;
+    if ((type === 'number' || type === 'integer') && typeof value === 'string' && Number.isFinite(Number(value))) tidy[key] = Number(value);
+    else if (type === 'string' && typeof value === 'number') tidy[key] = String(value);
+    else tidy[key] = value;
+  }
+  return tidy;
+}
+
+/** What is wrong, in words a crew member can act on. */
+export function explain(errors: ErrorObject[] | null | undefined): string {
+  const parts = (errors ?? []).slice(0, 3).map(error => {
+    const path = error.instancePath.split('/').filter(part => part && !/^\d+$/.test(part));
+    const name = error.keyword === 'required' ? String(error.params.missingProperty) : path[path.length - 1];
+    if (!name) return error.message || 'something in the report was not accepted';
+    if (error.keyword === 'required') return `${label(name)} is missing`;
+    if (error.keyword === 'enum') return `${label(name)} must be one of: ${(error.params.allowedValues as unknown[]).join(', ')}`;
+    return `${label(name)} ${error.message}`;
+  });
+  return `The report was not saved. ${parts.join('. ')}.`;
 }
 
 // --- Per-type role_specific_data validators ---
@@ -229,7 +265,9 @@ export function validateSubmission(body: Record<string, unknown>): ValidationRes
 
   // 3. Validate role_specific_data if present
   if (body.role_specific_data && typeof body.role_specific_data === 'object') {
-    return validateRoleSpecificData(canonicalType, body.role_specific_data);
+    body.role_specific_data = tidyRoleData(canonicalType, body.role_specific_data as Record<string, unknown>);
+    const result = validateRoleSpecificData(canonicalType, body.role_specific_data);
+    return result.valid ? result : { ...result, message: explain(result.errors) };
   }
 
   return { valid: true, errors: null };

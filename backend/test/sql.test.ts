@@ -37,8 +37,11 @@ test('form_access.sql holds no password and creates no login', () => {
 test('form_access.sql grants reading and adding only', () => {
   const sql = statements('form_access.sql');
   const grants = sql.match(/GRANT [^;]+;/g) ?? [];
-  assert.equal(grants.length, 5);
-  for (const grant of grants) {
+  assert.equal(grants.length, 6);
+  // One function: it adds a photograph to a photo report that was filed in the last few minutes
+  assert.deepEqual(grants.filter(g => g.includes('EXECUTE')).map(g => g.match(/ON FUNCTION (\w+)/)![1]), ['form_add_photo']);
+  assert.match(sql, /REVOKE ALL ON FUNCTION form_add_photo\([^)]*\) FROM PUBLIC/);
+  for (const grant of grants.filter(g => !g.includes('EXECUTE'))) {
     assert.match(grant, /^GRANT (USAGE ON SCHEMA public|SELECT|INSERT)\b/, grant);
     assert.doesNotMatch(grant, /\b(UPDATE|DELETE|TRUNCATE|ALL|CREATE|REFERENCES|TRIGGER|WITH GRANT OPTION)\b/, grant);
     assert.match(grant, / TO form_submitter;$/, grant);

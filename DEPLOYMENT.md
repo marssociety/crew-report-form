@@ -218,6 +218,23 @@ FROM pg_roles r WHERE r.rolname = 'crew_reports_form';
 The server's `DATABASE_URL` is the same connection string as the owner's, with the user name and password
 replaced by this login's.
 
+It can also run one function, `form_add_photo`, which attaches a photograph to a photo report filed in the last
+15 minutes. The photograph starts as pending review.
+
+### Photographs
+
+Originals go to the private `originals` container of the Society's image storage account on Azure. The resized
+public copies are made later, when a reviewer approves the photograph. Set these in `backend/.env`:
+
+| Name | Value |
+|---|---|
+| `IMAGE_STORAGE_ACCOUNT` | The storage account's name |
+| `IMAGE_ORIGINALS_SAS` | A token that can read, list and add in `originals`, and nothing else. A secret. It expires |
+
+Without them the form works, except that a report with photographs is refused with a message asking the crew to
+email them. A report can hold 12 photographs of 25 MB each, so Nginx needs `client_max_body_size` of 128 MB or more.
+Larger sets get a message to split the report.
+
 ### What the form no longer does
 
 With any login, this version of the API refuses the following and says where the action is done instead:

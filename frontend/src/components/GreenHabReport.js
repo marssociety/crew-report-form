@@ -3,6 +3,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './GreenHabReport.css';
 import { apiFetch } from '../utils/api';
+import { dayMonthYear, today } from '../utils/dates';
 import { STATIONS } from '../utils/stations';
 
 const GreenHabReportForm = () => {
@@ -20,7 +21,7 @@ const GreenHabReportForm = () => {
       crewNumber: '',
       position: '',
       reportPreparedBy: '',
-      date: new Date().toISOString().split('T')[0],
+      date: today(),
       sol: '',
       environmentalControl: '',
       avgTemperature: '',
@@ -54,14 +55,14 @@ const GreenHabReportForm = () => {
   const generateEmailSubject = () => {
     const crewNum = watchedData.crewNumber || 'NNN';
     const date = watchedData.date ? 
-      new Date(watchedData.date).toLocaleDateString('en-GB') : 
+      dayMonthYear(watchedData.date) : 
       'dd-MM-yyyy';
     return `Crew ${crewNum} GreenHab Report ${date}`;
   };
 
   const generateEmailBody = (data) => {
     const formatDate = (dateStr) => {
-      return dateStr ? new Date(dateStr).toLocaleDateString('en-GB') : 'dd-MM-yyyy';
+      return dateStr ? dayMonthYear(dateStr) : 'dd-MM-yyyy';
     };
 
     const wateringTimes = data.wateringTimes.filter(time => time.trim()).join(', ');

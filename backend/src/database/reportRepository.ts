@@ -1,4 +1,10 @@
 import Database from './database';
+import type { StoredPhoto } from '../photoStorage';
+
+type Run = (sql: string, params?: unknown[]) => Promise<{ rows: any[] }>;
+
+/** A photograph whose original is already in private storage. */
+export interface ReportPhoto extends StoredPhoto { filename: string; caption: string }
 
 export interface ReportInput {
   report_type: string;
@@ -88,6 +94,25 @@ export class ReportRepository {
   }
 
   async save(input: ReportInput): Promise<string> {
+    return this.insert((sql, params) => this.db.query(sql, params), input);
+  }
+
+  /** The report and its photographs together, or neither. The files must be in storage already. */
+  async saveWithPhotos(input: ReportInput, photos: ReportPhoto[]): Promise<string> {
+    return this.db.transaction(async client => {
+      const run: Run = (sql, params) => client.query(sql, params);
+      const id = await this.insert(run, input);
+      for (const [index, photo] of photos.entries()) {
+        await run('SELECT form_add_photo($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)', [
+          id, photo.id, photo.sha256, photo.key, photo.mime, photo.size, photo.width, photo.height,
+          photo.filename || null, photo.caption || null, index,
+        ]);
+      }
+      return id;
+    });
+  }
+
+  private async insert(run: Run, input: ReportInput): Promise<string> {
     const values: Record<typeof REPORT_INSERT_COLUMNS[number], unknown> = {
       report_type: input.report_type,
       title: input.title || null,
@@ -111,7 +136,7 @@ export class ReportRepository {
       VALUES (${REPORT_INSERT_COLUMNS.map((_, i) => `$${i + 1}`).join(', ')})
       RETURNING id
     `;
-    const result = await this.db.query(sql, REPORT_INSERT_COLUMNS.map(column => values[column]));
+    const result = await run(sql, REPORT_INSERT_COLUMNS.map(column => values[column]));
     return result.rows[0].id;
   }
 

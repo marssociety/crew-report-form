@@ -4,6 +4,7 @@ import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './AstronomyForm.css';
 import { apiFetch } from '../utils/api';
+import { dayMonthYear, today } from '../utils/dates';
 
 const AstronomyForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -19,7 +20,7 @@ const AstronomyForm = () => {
       crewNumber: '',
       position: '',
       reportPreparedBy: '',
-      date: new Date().toISOString().split('T')[0],
+      date: today(),
       sol: '',
       roboticTelescopeRequested: '',
       objectsToBeImaged: '',
@@ -36,14 +37,14 @@ const AstronomyForm = () => {
   const generateEmailSubject = () => {
     const crewNum = watchedData.crewNumber || 'NNN';
     const date = watchedData.date
-      ? new Date(watchedData.date).toLocaleDateString('en-GB')
+      ? dayMonthYear(watchedData.date)
       : 'dd-MM-yyyy';
     return `Crew ${crewNum} Astronomy Report ${date}`;
   };
 
   const generateEmailBody = (data) => {
     const formatDate = (dateStr) => {
-      return dateStr ? new Date(dateStr).toLocaleDateString('en-GB') : 'dd-MM-yyyy';
+      return dateStr ? dayMonthYear(dateStr) : 'dd-MM-yyyy';
     };
 
     return `Report title: Astronomy Report

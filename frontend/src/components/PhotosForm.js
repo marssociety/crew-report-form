@@ -4,6 +4,11 @@ import SharedHeader from './SharedHeader';
 import { buildTemplatePayload } from '../utils/templatePayload';
 import './PhotosForm.css';
 import { apiFetch } from '../utils/api';
+import { dayMonthYear, today } from '../utils/dates';
+
+// The server's own limits. See backend/src/routes/photos.ts
+const MAX_PHOTOS = 12;
+const MAX_PHOTO_MB = 25;
 
 const PhotosForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,7 +25,7 @@ const PhotosForm = () => {
       crewNumber: '',
       position: '',
       reportPreparedBy: '',
-      date: new Date().toISOString().split('T')[0],
+      date: today(),
       sol: ''
     }
   });
@@ -29,11 +34,15 @@ const PhotosForm = () => {
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files);
-    const newPhotos = files.map((file) => ({
-      file,
-      caption: ''
-    }));
-    setPhotos((prev) => [...prev, ...newPhotos]);
+    e.target.value = ''; // so the same file can be chosen again after it is removed
+    const tooLarge = files.filter((file) => file.size > MAX_PHOTO_MB * 1024 * 1024);
+    const accepted = files.filter((file) => !tooLarge.includes(file));
+    const room = MAX_PHOTOS - photos.length;
+    const problems = [];
+    if (tooLarge.length) problems.push(`Larger than ${MAX_PHOTO_MB} MB and not added: ${tooLarge.map((file) => file.name).join(', ')}.`);
+    if (accepted.length > room) problems.push(`One report can hold at most ${MAX_PHOTOS} photographs.`);
+    setSubmitStatus(problems.length ? { type: 'error', message: problems.join(' ') } : null);
+    setPhotos((prev) => [...prev, ...accepted.slice(0, room).map((file) => ({ file, caption: '' }))]);
   };
 
   const updateCaption = (index, caption) => {
@@ -49,14 +58,14 @@ const PhotosForm = () => {
   const generateEmailSubject = () => {
     const crewNum = watchedData.crewNumber || 'NNN';
     const date = watchedData.date
-      ? new Date(watchedData.date).toLocaleDateString('en-GB')
+      ? dayMonthYear(watchedData.date)
       : 'dd-MM-yyyy';
     return `Crew ${crewNum} Photos of the Day ${date}`;
   };
 
   const generateEmailBody = (data) => {
     const formatDate = (dateStr) => {
-      return dateStr ? new Date(dateStr).toLocaleDateString('en-GB') : 'dd-MM-yyyy';
+      return dateStr ? dayMonthYear(dateStr) : 'dd-MM-yyyy';
     };
 
     const photoList = photos.length > 0
@@ -83,57 +92,37 @@ ${photoList}`;
     try {
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3001';
 
+      const report = JSON.stringify(buildTemplatePayload(
+        data, 'photos_of_the_day', generateEmailSubject(), generateEmailBody(data)
+      ));
+
+      // With photographs, the report goes as a form with files. The browser sets that content type itself.
+      let request = { headers: { 'Content-Type': 'application/json' }, body: report };
       if (photos.length > 0) {
-        const formData = new FormData();
-        formData.append('station', data.station);
-        formData.append('crewNumber', data.crewNumber);
-        formData.append('position', data.position);
-        formData.append('reportPreparedBy', data.reportPreparedBy);
-        formData.append('date', data.date);
-        formData.append('reportDate', data.date);
-        formData.append('sol', data.sol);
-        formData.append('reportType', 'photos');
-        formData.append('emailSubject', generateEmailSubject());
-        formData.append('emailBody', generateEmailBody(data));
-        formData.append('submittedAt', new Date().toISOString());
+        const body = new FormData();
+        body.append('report', report);
+        body.append('captions', JSON.stringify(photos.map((photo) => photo.caption)));
+        photos.forEach((photo) => body.append('photos', photo.file));
+        request = { body };
+      }
 
-        photos.forEach((photo, index) => {
-          formData.append('photos', photo.file);
-          formData.append(`captions[${index}]`, photo.caption);
+      const response = await apiFetch(`${apiUrl}/api/reports/photos`, { method: 'POST', ...request });
+      const answer = await response.json().catch(() => ({}));
+      if (response.ok) {
+        const count = photos.length;
+        setSubmitStatus({
+          type: 'success',
+          message: count
+            ? `Photos submitted successfully! ${count} photograph${count === 1 ? '' : 's'} saved.`
+            : 'Photos report submitted successfully!',
         });
-
-        const response = await apiFetch(`${apiUrl}/api/reports/photos`, {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (response.ok) {
-          setSubmitStatus({ type: 'success', message: 'Photos submitted successfully!' });
-        } else {
-          const errorData = await response.json();
-          setSubmitStatus({ type: 'error', message: errorData.message || 'Failed to submit photos' });
-        }
       } else {
-        const reportData = buildTemplatePayload(
-          data, 'photos_of_the_day',
-          generateEmailSubject(),
-          generateEmailBody(data)
-        );
-
-        const response = await apiFetch(`${apiUrl}/api/reports/photos`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(reportData),
+        setSubmitStatus({
+          type: 'error',
+          message: answer.message || (response.status === 413
+            ? 'These photographs are too large to send together. Send them in two reports.'
+            : 'Failed to submit photos'),
         });
-
-        if (response.ok) {
-          setSubmitStatus({ type: 'success', message: 'Photos report submitted successfully!' });
-        } else {
-          const errorData = await response.json();
-          setSubmitStatus({ type: 'error', message: errorData.message || 'Failed to submit report' });
-        }
       }
     } catch (error) {
       setSubmitStatus({ type: 'error', message: 'Network error. Please try again.' });
@@ -168,12 +157,12 @@ ${photoList}`;
             <input
               type="file"
               id="photoUpload"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               multiple
               onChange={handleFileChange}
               className="file-input"
             />
-            <p className="help-text">Photo upload functionality - files will be stored locally on the server</p>
+            <p className="help-text">JPEG, PNG or WebP. Up to {MAX_PHOTOS} photographs of {MAX_PHOTO_MB} MB each. The originals are kept privately, and nothing is published until it has been reviewed.</p>
           </div>
 
           {photos.length > 0 && (
@@ -191,6 +180,7 @@ ${photoList}`;
                     <input
                       type="text"
                       placeholder="Add a caption for this photo"
+                      aria-label={`Caption for ${photo.file.name}`}
                       value={photo.caption}
                       onChange={(e) => updateCaption(index, e.target.value)}
                     />
