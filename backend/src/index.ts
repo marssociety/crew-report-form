@@ -7,6 +7,8 @@ import { createAuth } from './auth';
 import { validateSubmission, REPORT_TYPES, ALL_ACCEPTED_TYPES } from './validation';
 import Database from './database/database';
 import { ReportRepository } from './database/reportRepository';
+import { checkDatabase, describeProblems } from './database/startupCheck';
+import { sendDbError } from './routes/responses';
 import greenhabRouter from './routes/greenhab';
 import solSummaryRouter from './routes/solSummary';
 import operationsRouter from './routes/operations';
@@ -27,7 +29,6 @@ import equipmentRouter from './routes/equipment';
 const app = express();
 const port = process.env.PORT || 3001;
 
-// Initialize database
 const db = Database.getInstance();
 const reportRepo = new ReportRepository();
 
@@ -198,8 +199,7 @@ app.get('/api/stats', async (_req, res) => {
     const result = await db.query('SELECT * FROM archive_stats');
     res.json({ success: true, data: result.rows[0] || {} });
   } catch (error) {
-    console.error('Error fetching stats:', error);
-    res.status(500).json({ error: 'Failed to fetch stats' });
+    sendDbError(res, error, 'Archive statistics');
   }
 });
 
@@ -207,13 +207,28 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'healthy', timestamp: new Date().toISOString() });
 });
 
-// Initialize database and start server
+// Check the database, then start. The server changes nothing in the database's structure:
+// an administrator applies the schema with "npm run migrate".
 const startServer = async () => {
   try {
-    await db.initialize();
+    let check;
+    try {
+      check = await checkDatabase((sql, params) => db.query(sql, params));
+    } catch (error) {
+      // pg error messages do not include the connection string or password
+      console.error(`The database could not be reached or checked, so the server has not started: ${error instanceof Error ? error.message : error}`);
+      console.error('Check DATABASE_URL.');
+      process.exit(1);
+    }
+    if (check.problems.length) {
+      console.error(describeProblems(check.problems));
+      process.exit(1);
+    }
+    check.warnings.forEach(warning => console.warn(`Warning: ${warning}`));
+
     const server = app.listen(port, () => {
       console.log(`Server running on port ${port}`);
-      console.log('Database initialized and connected');
+      console.log('Database connected and ready');
     });
 
     // Graceful shutdown
@@ -227,7 +242,7 @@ const startServer = async () => {
     process.on('SIGTERM', shutdown);
     process.on('SIGINT', shutdown);
   } catch (error) {
-    console.error('Failed to initialize database:', error);
+    console.error('Failed to start the server:', error);
     process.exit(1);
   }
 };

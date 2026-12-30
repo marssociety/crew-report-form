@@ -43,7 +43,8 @@ test('crew can read and submit but not change or delete', async (t) => {
     assert.equal(await call(m, p, body.token), 403, `${m} ${p}`);
 });
 
-test('admin can delete', async (t) => {
+// This is the login check only. The routes behind it refuse deletes: see routes.test.ts.
+test('admin passes the login check for a delete', async (t) => {
   const { call, login } = await serve(t);
   const { body } = await login(ADMIN);
   assert.equal(await call('DELETE', '/api/reports/eva/1', body.token), 200);

@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import './CrewsView.css';
 import { apiFetch } from '../utils/api';
+import { missionDates, missionLabel } from '../utils/missions';
 
 const CrewRoster = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [crew, setCrew] = useState(null);
   const [roster, setRoster] = useState([]);
+  const [rosterNote, setRosterNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -25,9 +27,15 @@ const CrewRoster = () => {
         const crewData = await crewRes.json();
         setCrew(crewData.data);
 
+        // People are kept in the archive. When the form may not read them, say so
+        // instead of showing an empty roster as if nobody had been assigned.
+        const rosterData = await rosterRes.json().catch(() => ({}));
         if (rosterRes.ok) {
-          const rosterData = await rosterRes.json();
           setRoster(rosterData.data);
+          setRosterNote('');
+        } else {
+          setRoster([]);
+          setRosterNote(rosterData.message || 'The crew roster could not be loaded.');
         }
 
         setError(null);
@@ -47,7 +55,7 @@ const CrewRoster = () => {
   return (
     <div className="crews-view">
       <div className="crew-detail-header">
-        <h1>Crew {crew.crew_number}{crew.crew_name ? ` — ${crew.crew_name}` : ''}</h1>
+        <h1>{missionLabel(crew)}{crew.crew_name ? `: ${crew.crew_name}` : ''}</h1>
         <button onClick={() => navigate('/crews')} className="back-button">
           Back to Crews
         </button>
@@ -56,17 +64,21 @@ const CrewRoster = () => {
       <div className="crew-info-section">
         <table className="crew-info-table">
           <tbody>
+            <tr><td className="field-name">Station</td><td className="field-value">{crew.station}</td></tr>
             <tr><td className="field-name">Crew Number</td><td className="field-value">{crew.crew_number}</td></tr>
+            {crew.rotation && <tr><td className="field-name">Rotation</td><td className="field-value">{crew.rotation}</td></tr>}
             {crew.crew_name && <tr><td className="field-name">Crew Name</td><td className="field-value">{crew.crew_name}</td></tr>}
-            {crew.start_date && <tr><td className="field-name">Start Date</td><td className="field-value">{crew.start_date}</td></tr>}
-            {crew.end_date && <tr><td className="field-name">End Date</td><td className="field-value">{crew.end_date}</td></tr>}
+            {crew.season && <tr><td className="field-name">Season</td><td className="field-value">{crew.season}</td></tr>}
+            {missionDates(crew) && <tr><td className="field-name">Dates</td><td className="field-value">{missionDates(crew)}</td></tr>}
           </tbody>
         </table>
       </div>
 
       <div className="roster-section">
         <h2>Crew Roster</h2>
-        {roster.length === 0 ? (
+        {rosterNote ? (
+          <p className="empty-message">{rosterNote}</p>
+        ) : roster.length === 0 ? (
           <p className="empty-message">No crew members assigned yet.</p>
         ) : (
           <table className="roster-table">
@@ -94,7 +106,7 @@ const CrewRoster = () => {
 
       <div className="crew-reports-link">
         <Link to={`/view-reports?crew=${crew.crew_number}`} className="view-reports-btn">
-          View Reports for Crew {crew.crew_number}
+          View Reports for {missionLabel(crew)}
         </Link>
       </div>
     </div>
@@ -140,20 +152,20 @@ const CrewsList = () => {
           <table className="crews-table">
             <thead>
               <tr>
+                <th>Station</th>
                 <th>Crew Number</th>
                 <th>Name</th>
-                <th>Start Date</th>
-                <th>End Date</th>
+                <th>Dates</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {crews.map((crew) => (
                 <tr key={crew.id} className="crew-row" onClick={() => navigate(`/crews/${crew.id}`)}>
-                  <td className="crew-number-cell">{crew.crew_number}</td>
-                  <td>{crew.crew_name || '—'}</td>
-                  <td>{crew.start_date || '—'}</td>
-                  <td>{crew.end_date || '—'}</td>
+                  <td>{crew.station}</td>
+                  <td className="crew-number-cell">{crew.crew_number}{crew.rotation ? ` (${crew.rotation})` : ''}</td>
+                  <td>{crew.crew_name || ''}</td>
+                  <td>{missionDates(crew)}</td>
                   <td>
                     <button className="view-button" onClick={(e) => { e.stopPropagation(); navigate(`/crews/${crew.id}`); }}>
                       View

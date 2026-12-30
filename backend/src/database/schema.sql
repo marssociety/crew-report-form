@@ -1,6 +1,14 @@
 -- Mars Society Crew Reports — Unified PostgreSQL Schema
 -- All report types in a single table with JSONB for role-specific data.
 -- Crew metadata, members, and roles normalized into separate tables.
+--
+-- Applied by an administrator with "npm run migrate", using a login that owns the tables.
+-- The server never runs this file. It only checks at startup that what it needs exists.
+--
+-- Every statement must be safe to repeat, and must change nothing on a database that
+-- already has these objects. The form shares its database with the crew report archive,
+-- which has added columns, indexes and rules of its own to these tables. So only ever
+-- add with IF NOT EXISTS, and never drop, rename or redefine something that exists.
 
 -- =============================================================================
 -- Extensions
@@ -39,9 +47,13 @@ CREATE TABLE IF NOT EXISTS reports (
 -- 2. Crews
 -- =============================================================================
 
+-- A mission is identified by station, crew number and rotation. Crew numbers repeat
+-- between stations, and one station has used the same number for two missions.
 CREATE TABLE IF NOT EXISTS crews (
     id                        SERIAL PRIMARY KEY,
-    crew_number               TEXT UNIQUE NOT NULL,
+    crew_number               TEXT NOT NULL,
+    station                   TEXT NOT NULL DEFAULT 'MDRS',
+    rotation                  TEXT NOT NULL DEFAULT '',
     crew_rotation_order       INTEGER,
     crew_name                 VARCHAR(255),
     start_date                DATE,
@@ -172,6 +184,13 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS review_notes TEXT;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS field_season TEXT;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS source_metadata JSONB DEFAULT '{}';
 
+-- Crews: the columns that tell missions apart, and the ones the form reads.
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS station TEXT NOT NULL DEFAULT 'MDRS';
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS rotation TEXT NOT NULL DEFAULT '';
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS season TEXT;
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS dates_basis TEXT;
+
 -- =============================================================================
 -- 10. Foreign Keys (deferred to avoid circular dependencies)
 -- =============================================================================
@@ -235,12 +254,16 @@ CREATE INDEX IF NOT EXISTS idx_reports_source_id     ON reports(source_id);
 CREATE INDEX IF NOT EXISTS idx_reports_needs_review  ON reports(needs_review) WHERE needs_review = TRUE;
 CREATE INDEX IF NOT EXISTS idx_reports_field_season   ON reports(field_season);
 
--- Dedup index — prevent exact duplicate imports (wrapped in exception handler)
+-- Dedup indexes: one report of each type per station, crew, date and sol, for reports
+-- filed through the form (import_batch IS NULL). Imported reports are left out because
+-- the archive holds several of one type on one day.
+-- KEEP THESE TWO NAMES. An index is only made when its name is missing, so the names are
+-- what stops a second, conflicting rule from being added to the archive database.
 DO $$
 BEGIN
     CREATE UNIQUE INDEX idx_reports_dedup
-        ON reports(report_type, crew_number, report_date, sol)
-        WHERE sol IS NOT NULL;
+        ON reports(station, report_type, crew_number, report_date, sol)
+        WHERE sol IS NOT NULL AND import_batch IS NULL;
 EXCEPTION
     WHEN duplicate_table THEN NULL;
     WHEN others THEN
@@ -252,8 +275,8 @@ $$;
 DO $$
 BEGIN
     CREATE UNIQUE INDEX idx_reports_dedup_no_sol
-        ON reports(report_type, crew_number, report_date)
-        WHERE sol IS NULL AND crew_number IS NOT NULL;
+        ON reports(station, report_type, crew_number, report_date)
+        WHERE sol IS NULL AND import_batch IS NULL;
 EXCEPTION
     WHEN duplicate_table THEN NULL;
     WHEN others THEN
@@ -270,6 +293,7 @@ CREATE INDEX IF NOT EXISTS idx_report_assets_storage ON report_assets(storage_ur
 CREATE INDEX IF NOT EXISTS idx_crews_number   ON crews(crew_number);
 CREATE INDEX IF NOT EXISTS idx_crews_dates    ON crews(start_date, end_date);
 CREATE INDEX IF NOT EXISTS idx_crews_rotation ON crews(crew_rotation_order);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_crews_station_number_rotation ON crews(station, crew_number, rotation);
 
 -- Crew members indexes
 CREATE INDEX IF NOT EXISTS idx_crew_members_name       ON crew_members(name);

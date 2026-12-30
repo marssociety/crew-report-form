@@ -5,7 +5,10 @@
   "scripts": {
     "start": "node dist/index.js",
     "dev": "nodemon --exec ts-node src/index.ts",
-    "build": "tsc && cp src/database/schema.sql dist/database/schema.sql && cp src/report_schema.json dist/report_schema.json",
+    "build": "tsc && cp src/database/schema.sql src/database/form_access.sql dist/database/ && cp src/report_schema.json dist/report_schema.json",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node dist/database/migrate.js schema",
+    "migrate:access": "node dist/database/migrate.js access",
     "test": "node --require ts-node/register --test test/*.test.ts"
   },
   "keywords": [],

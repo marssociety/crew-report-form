@@ -1,7 +1,13 @@
 import { Pool, PoolClient, QueryResult } from 'pg';
-import fs from 'fs';
-import path from 'path';
 
+/**
+ * The server's connection to PostgreSQL.
+ *
+ * The server never creates or alters anything in the database. The schema is applied by
+ * an administrator with "npm run migrate" (see migrate.ts), so DATABASE_URL can be a
+ * login that may only read and add rows. startupCheck.ts confirms at startup that the
+ * tables this server needs are there.
+ */
 export class Database {
   private pool: Pool;
   private static instance: Database;
@@ -16,19 +22,6 @@ export class Database {
       Database.instance = new Database();
     }
     return Database.instance;
-  }
-
-  public async initialize(): Promise<void> {
-    const schemaPath = path.join(__dirname, 'schema.sql');
-    const schema = fs.readFileSync(schemaPath, 'utf8');
-
-    try {
-      await this.pool.query(schema);
-      console.log('Database initialized successfully');
-    } catch (err) {
-      console.error('Error initializing database:', err);
-      throw err;
-    }
   }
 
   public async query(sql: string, params: unknown[] = []): Promise<QueryResult> {

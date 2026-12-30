@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { ReportRepository } from '../database/reportRepository';
 import { validateSubmission } from '../validation';
+import { isDuplicate, refuse, REPORTS_ARE_NOT_DELETED } from './responses';
 
 const reportRepo = new ReportRepository();
 
@@ -58,6 +59,13 @@ export function createReportRouter(reportType: string, displayName: string): exp
         },
       });
     } catch (error) {
+      if (isDuplicate(error)) {
+        // One report of each type per station, crew, date and sol. It cannot be replaced from here.
+        return res.status(409).json({
+          success: false,
+          message: `A ${displayName} report for this station, crew, date and sol has already been submitted, so this one was not saved.`,
+        });
+      }
       console.error(`Error submitting ${displayName} report:`, error);
       res.status(500).json({ success: false, message: 'Internal server error' });
     }
@@ -110,19 +118,8 @@ export function createReportRouter(reportType: string, displayName: string): exp
     }
   });
 
-  // Delete a report
-  router.delete('/:id', async (req: Request, res: Response) => {
-    try {
-      const deleted = await reportRepo.delete(req.params.id);
-      if (!deleted) {
-        return res.status(404).json({ success: false, message: `${displayName} report not found` });
-      }
-      res.json({ success: true, message: `${displayName} report deleted successfully` });
-    } catch (error) {
-      console.error(`Error deleting ${displayName} report:`, error);
-      res.status(500).json({ success: false, message: 'Internal server error' });
-    }
-  });
+  // A filed report is never deleted here. See responses.ts.
+  router.delete('/:id', refuse(REPORTS_ARE_NOT_DELETED));
 
   return router;
 }
