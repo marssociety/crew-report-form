@@ -6,9 +6,11 @@ import { rateLimit } from 'express-rate-limit';
  * Login for the API.
  *
  * Two shared passwords, both set on the server:
- *   STATION_PASSWORD  crews: read everything, submit and validate reports
- *   ADMIN_PASSWORD    staff: also change crews, members and equipment, and delete records.
- *                     Optional. Without it, nobody can do those things through the API.
+ *   STATION_PASSWORD  crews: read, submit and validate reports
+ *   ADMIN_PASSWORD    staff: passes this check for every other method. Optional.
+ *                     Since the form began sharing the archive's database, the routes behind
+ *                     this check refuse every change and delete themselves (routes/responses.ts),
+ *                     so the admin password no longer unlocks anything.
  *
  * Logging in returns a signed token that lasts 12 hours. The signing key is made when the
  * server starts, so a restart (or a password change, which needs one) ends every session.

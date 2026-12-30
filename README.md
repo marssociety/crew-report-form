@@ -45,7 +45,9 @@ docker run -d --name crew-pg -e POSTGRES_DB=crew_reports -e POSTGRES_PASSWORD=de
 # Backend (Terminal 1)
 cd backend
 npm install
-STATION_PASSWORD=local-dev-only DATABASE_URL=postgresql://postgres:dev@localhost:5432/crew_reports npm run dev
+export DATABASE_URL=postgresql://postgres:dev@localhost:5432/crew_reports
+npm run build && npm run migrate && npm run migrate:access   # once: the tables, then the form's view and role
+STATION_PASSWORD=local-dev-only npm run dev
 
 # Frontend (Terminal 2)
 cd frontend
@@ -62,6 +64,8 @@ Open http://localhost:3000 in your browser. Log in with the `STATION_PASSWORD` y
 cd backend
 npm ci
 npm run build
+MIGRATE_DATABASE_URL=postgresql://owner... npm run migrate          # only when the schema changed
+MIGRATE_DATABASE_URL=postgresql://owner... npm run migrate:access   # only when the form's access changed
 STATION_PASSWORD=... DATABASE_URL=postgresql://... npm start   # Serves API on port 3001
 
 # Frontend
@@ -88,7 +92,7 @@ frontend/          React 19 SPA (Create React App)
 
 backend/           Express 5 + TypeScript API
   src/
-    index.ts              Server entry, route mounting
+    index.ts              Server entry, route mounting, startup check
     validation.ts         AJV per-type validation (discriminated union)
     report_schema.json    Official crew-report-template JSON Schema
     routes/
@@ -96,7 +100,10 @@ backend/           Express 5 + TypeScript API
       *.ts                   2-line wrappers per report type
     database/
       database.ts         PostgreSQL Pool wrapper
-      schema.sql          Unified table DDL
+      schema.sql          Unified table DDL, applied with "npm run migrate"
+      form_access.sql     The form_reports view and the limited group role ("npm run migrate:access")
+      migrate.ts          Runs those two files with an owner connection
+      startupCheck.ts     Confirms at startup that the database is ready. Changes nothing
       reportRepository.ts Unified repository (all report types)
 ```
 
@@ -104,7 +111,11 @@ backend/           Express 5 + TypeScript API
 
 **Submission format**: All forms submit in the [crew-report-template](https://github.com/marssociety/crew-report-template) format with envelope fields (`report_type`, `crew_number`, `report_date`, `sol`) and a `role_specific_data` object containing type-specific fields.
 
-**Database**: PostgreSQL with a single unified `reports` table. Envelope fields are columns; role-specific data is stored in a JSONB `report_data` column. Schema auto-created from `schema.sql` on first run.
+**Database**: PostgreSQL with a single unified `reports` table. Envelope fields are columns; role-specific data is stored in a JSONB `report_data` column.
+
+**The server never creates or changes tables.** An administrator applies `schema.sql` with `npm run migrate` and `form_access.sql` with `npm run migrate:access`, using a connection that owns the tables (`MIGRATE_DATABASE_URL`). At startup the server only checks that what it needs is there, and stops with a clear message if not.
+
+**Shared with the archive.** In production the form shares its database with the crew report archive, and connects as a limited login in the group role `form_submitter`. That login reads and adds reports only through the `form_reports` view, which shows reports filed through the form and none of the archive's imported reports. It can read missions, roles and equipment, and can change nothing else. See [DEPLOYMENT.md](DEPLOYMENT.md), "Limited database login".
 
 ---
 
@@ -128,8 +139,24 @@ Additional:
 - `GET /health` — Health check
 - `POST /api/login` — Exchange a password for a token that lasts 12 hours
 
-Every `/api` route except `/api/login` needs `Authorization: Bearer <token>`. The station password can read everything
-and submit reports. Any other change, including every delete, needs the admin password. Restarting the server ends all sessions.
+Every `/api` route except `/api/login` needs `Authorization: Bearer <token>`. The station password can read
+and submit reports. Restarting the server ends all sessions.
+
+The form adds reports and never changes or removes them. These are refused with a 405 and a message, whatever the
+password: deleting a report (it is withdrawn in the archive review tool instead), and adding, changing or deleting
+missions, people, crew roles or equipment. `ADMIN_PASSWORD` therefore no longer unlocks anything.
+
+`GET /api/crews/number/:crewNumber` returns a list, because a crew number can belong to two stations or to two
+missions at one station. Add `?station=MDRS` to narrow it down. A second report of the same type for the same
+station, crew, date and sol is answered with a 409.
+
+A report is accepted only for a station in the form's own list (`STATIONS`, kept the same in
+`frontend/src/utils/stations.js` and `backend/src/validation.ts`), with a crew number that is a whole number
+from 1 to 9999, and with a report date that is a real calendar date from 2000 to 2100. Anything else is answered
+with a 400 and a message. The reason: the archive's nightly queue step makes a mission from a new report's
+station and crew number, and the public site lists every mission, including those still under review, so those
+two fields are seen by the public before anyone has reviewed the report. A date such as `infinity`, which
+PostgreSQL accepts, would stop that queue step for every report.
 
 ---
 
@@ -141,7 +168,7 @@ NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://localhost:5432/crew_reports
 STATION_PASSWORD=   # required, at least 12 characters
-ADMIN_PASSWORD=     # optional, needed for edits and deletes
+ADMIN_PASSWORD=     # optional, no longer unlocks anything
 ```
 
 **Frontend** (`frontend/.env.production`):
@@ -174,8 +201,9 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full step-by-step instructions.
 
 ## Development Notes
 
-- `npm run build` in backend compiles TypeScript and copies `schema.sql` and `report_schema.json` to `dist/`
-- To reset the database: `DROP TABLE reports;` in psql — table regenerates on server start
+- `npm run build` in backend compiles TypeScript and copies `schema.sql`, `form_access.sql` and `report_schema.json` to `dist/`
+- `npm test` and `npm run typecheck` in backend check it. None of the tests needs a database
+- Never drop or empty a table to reset the database. In production the tables are the crew report archive's, and the server no longer recreates anything. For a clean local database, make a new one and run `npm run migrate` and `npm run migrate:access`
 - Frontend reads `REACT_APP_API_URL` at build time; defaults to `http://localhost:3001` in dev
 - Migration script at `backend/scripts/migrate-sqlite-to-pg.ts` for migrating from old SQLite data
 - See [Claude.md](Claude.md) for detailed AI development context
@@ -190,4 +218,4 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full step-by-step instructions.
 
 ---
 
-**Last Updated**: March 2026
+**Last Updated**: December 2026

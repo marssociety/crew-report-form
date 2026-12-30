@@ -7,9 +7,14 @@
  * @see https://github.com/marssociety/crew-report-template
  */
 
-// Convert camelCase to snake_case
+// Convert a field name to snake_case: coordEasting, "CO alarm" and "HAB Upper" become
+// coord_easting, co_alarm and hab_upper
 function camelToSnake(str) {
-  return str.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+  return str
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase();
 }
 
 // Recursively convert object keys from camelCase to snake_case, applying aliases
@@ -39,7 +44,10 @@ const ENVELOPE_FIELDS = new Set([
 // where the automatic camelToSnake conversion doesn't produce the right name
 const FIELD_ALIASES = {
   'purpose_of_eva': 'purpose',
-  'attached_pictures': 'attached_pictures',
+  // The safety checklist's column and row headings, as the template names them
+  'sci_dome': 'sciencedome',
+  'green_hab': 'greenhab',
+  'radios_ch_10_22': 'radios',
 };
 
 /**

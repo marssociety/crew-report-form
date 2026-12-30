@@ -1,26 +1,21 @@
 import express, { Request, Response } from 'express';
 import { EquipmentRepository } from '../database/equipmentRepository';
+import { EQUIPMENT_IS_READ_ONLY, refuse, sendDbError } from './responses';
 
 const router = express.Router();
 const equipmentRepo = new EquipmentRepository();
 
-router.post('/', async (req: Request, res: Response) => {
-  try {
-    const id = await equipmentRepo.save(req.body);
-    res.status(201).json({ success: true, data: { id } });
-  } catch (error) {
-    console.error('Error creating equipment:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-});
+// The database login the server uses can read equipment but not change it.
+router.post('/', refuse(EQUIPMENT_IS_READ_ONLY));
+router.put('/:id', refuse(EQUIPMENT_IS_READ_ONLY));
+router.delete('/:id', refuse(EQUIPMENT_IS_READ_ONLY));
 
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const equipment = await equipmentRepo.findAll();
     res.json({ success: true, data: equipment, count: equipment.length });
   } catch (error) {
-    console.error('Error fetching equipment:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    sendDbError(res, error, 'Equipment records');
   }
 });
 
@@ -30,30 +25,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     if (!item) return res.status(404).json({ success: false, message: 'Equipment not found' });
     res.json({ success: true, data: item });
   } catch (error) {
-    console.error('Error fetching equipment:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-});
-
-router.put('/:id', async (req: Request, res: Response) => {
-  try {
-    const item = await equipmentRepo.update(Number(req.params.id), req.body);
-    if (!item) return res.status(404).json({ success: false, message: 'Equipment not found' });
-    res.json({ success: true, data: item });
-  } catch (error) {
-    console.error('Error updating equipment:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-});
-
-router.delete('/:id', async (req: Request, res: Response) => {
-  try {
-    const deleted = await equipmentRepo.delete(Number(req.params.id));
-    if (!deleted) return res.status(404).json({ success: false, message: 'Equipment not found' });
-    res.json({ success: true, message: 'Equipment deleted' });
-  } catch (error) {
-    console.error('Error deleting equipment:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    sendDbError(res, error, 'Equipment records');
   }
 });
 

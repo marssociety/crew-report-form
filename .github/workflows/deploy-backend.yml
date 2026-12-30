@@ -1,17 +1,39 @@
-name: Deploy Backend to Ubuntu VM
+name: Deploy backend (manual)
+
+# Runs only when someone starts it by hand: Actions > Deploy backend (manual) > Run workflow.
+# It does NOT run on a push or a merge, so merging never deploys by surprise.
+#
+# What it does: on the server, pulls master, builds the backend and restarts it.
+#
+# What it does not do. Do these by hand, in the same sitting (see DEPLOYMENT.md):
+#   - THE FRONTEND IS NOT BUILT. If the change touches frontend/, build it on the server
+#     too ("Updating the Application"). A new backend with an old frontend can break the form.
+#   - The database is not touched. If the release changes the schema or the form's access,
+#     an administrator runs "npm run migrate" or "npm run migrate:access" with an owner
+#     connection BEFORE this deploy. The server stops at startup if something is missing.
+#   - Settings in backend/.env are not changed. The restart keeps the environment PM2 saved.
+#
+# Secrets used: VM_HOST, VM_USERNAME, VM_SSH_KEY and, optionally, VM_PORT.
+# VM_USERNAME must be the server user that owns the PM2 process, because the script runs
+# as that user and does not switch to another.
 
 on:
-  push:
-    branches: [ main, master ]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm. The frontend must be built by hand as well.'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    if: ${{ inputs.confirm == 'deploy' }}
     runs-on: ubuntu-latest
-    name: Deploy to Ubuntu VM
+    name: Deploy backend to the server
 
     steps:
     - name: Deploy via SSH
@@ -22,64 +44,48 @@ jobs:
         key: ${{ secrets.VM_SSH_KEY }}
         port: ${{ secrets.VM_PORT || 22 }}
         script: |
-          echo "🚀 Starting deployment..."
+          set -eu
+          # A shell started this way may not load the user's profile, where node is often set up.
+          command -v npm >/dev/null && command -v pm2 >/dev/null || { echo "npm or pm2 was not found for this user. Deploy by hand (DEPLOYMENT.md)."; exit 1; }
+          cd /var/www/crew-reports
 
-          # Run deployment as crewreport user
-          sudo su - crewreport << 'DEPLOY_EOF'
+          echo "Pulling master..."
+          git pull --ff-only origin master
+          git log -1 --oneline
 
-          # Navigate to application directory
-          cd ~/app || exit 1
-
-          # Pull latest changes
-          echo "📥 Pulling latest code..."
-          git pull origin main || git pull origin master
-
-          # Navigate to backend
           cd backend
-
-          # Install dependencies (including dev deps for build)
-          echo "📦 Installing dependencies..."
+          echo "Installing dependencies..."
           npm ci
-
-          # Build application
-          echo "🔨 Building backend..."
+          echo "Building the backend..."
           npm run build
 
-          # Clean up dev dependencies
-          echo "🧹 Removing dev dependencies..."
-          npm prune --production
-
-          # Restart PM2 process
-          echo "🔄 Restarting backend..."
-          pm2 restart crew-report-backend || pm2 start dist/index.js --name crew-report-backend
+          # Restart only. Starting a new process here would run it without the passwords
+          # and database address, which PM2 holds for the existing one.
+          echo "Restarting crew-reports..."
+          pm2 restart crew-reports
           pm2 save
+          pm2 status crew-reports
 
-          # Show status
-          pm2 status crew-report-backend
+          echo "Backend deployed. Build the frontend by hand if frontend/ changed."
 
-          echo "✅ Deployment complete!"
-          DEPLOY_EOF
-
-    - name: Wait for service to stabilize
+    - name: Wait for the service to settle
       run: sleep 5
 
-    - name: Health Check
+    - name: Health check
       run: |
-        echo "🏥 Checking backend health..."
-        response=$(curl -s -o /dev/null -w "%{http_code}" https://${{ secrets.VM_HOST }}/health || echo "000")
-
+        # The server answers /health only after its startup check of the database has passed.
+        response=$(curl -s -o /dev/null -w "%{http_code}" https://crew-reports.marssociety.org/health || echo "000")
         if [ "$response" = "200" ]; then
-          echo "✅ Health check passed (HTTP $response)"
+          echo "Health check passed (HTTP $response)"
         else
-          echo "❌ Health check failed (HTTP $response)"
+          echo "Health check failed (HTTP $response). On the server, run: pm2 logs crew-reports --lines 50"
           exit 1
         fi
 
-    - name: Deployment Summary
+    - name: Summary
       if: always()
       run: |
-        echo "📊 Deployment Summary"
-        echo "Host: ${{ secrets.VM_HOST }}"
         echo "Status: ${{ job.status }}"
-        echo "Triggered by: ${{ github.actor }}"
+        echo "Started by: ${{ github.actor }}"
         echo "Commit: ${{ github.sha }}"
+        echo "Reminder: this workflow does not build the frontend."

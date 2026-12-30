@@ -32,7 +32,7 @@ Single-server setup: Nginx serves the React frontend as static files and reverse
 - SSH access to phobos
 - DNS A record: `crew-reports.marssociety.org` → phobos IP
 - Node.js 24 installed on phobos
-- PostgreSQL 15+ installed and running
+- PostgreSQL 15+ installed and running, or a hosted PostgreSQL database
 - PM2 process manager (`sudo npm install -g pm2`)
 
 ---
@@ -51,6 +51,10 @@ git clone https://github.com/YOUR-USERNAME/crew-report-form.git .
 ---
 
 ## Step 2: Set Up PostgreSQL
+
+The live form does not use a database on the server. It shares the crew report archive's database on Neon,
+and connects with a limited login. For that setup skip this step and read "Database setup" and
+"Limited database login" below. This step is for a database of the form's own.
 
 ```bash
 # Install PostgreSQL (if not already installed)
@@ -79,16 +83,22 @@ NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://crew_app:YOUR_SECURE_PASSWORD@localhost:5432/crew_reports
 STATION_PASSWORD='CHOOSE_ONE_FOR_CREWS'
-ADMIN_PASSWORD='CHOOSE_A_DIFFERENT_ONE_FOR_STAFF'
 EOF
 chmod 600 .env
 
 # Build TypeScript
 npm run build
 
-# Start with PM2. The backend does not read .env itself, so load it into the shell first.
+# Create the tables, then the form's view and group role. See "Database setup" below.
+# The server does not do this itself, and will not start until it has been done.
+# This works here because DATABASE_URL above is the owner of a database of the form's own.
+# On the shared database, skip these two commands: an administrator runs them elsewhere.
 set -a; . ./.env; set +a
-pm2 start dist/index.js --name crew-report-backend
+npm run migrate
+npm run migrate:access
+
+# Start with PM2. The backend does not read .env itself, so it was loaded into the shell above.
+pm2 start dist/index.js --name crew-reports
 pm2 save
 
 # Verify it's running
@@ -98,13 +108,14 @@ curl http://localhost:3001/health
 
 ### Changing passwords, or adding them to an existing server
 
-Edit `backend/.env`, then load the two passwords and save them in PM2. Everyone has to log in again.
+Edit `backend/.env`, then load the passwords and save them in PM2. Everyone has to log in again.
+`ADMIN_PASSWORD` is optional and no longer unlocks anything (see "What the form no longer does").
 This loads only the passwords, so the running server keeps its current `DATABASE_URL`.
 
 ```bash
 cd /var/www/crew-reports/backend
 set -a; . <(grep -E '^(STATION|ADMIN)_PASSWORD=' .env); set +a
-pm2 restart crew-report-backend --update-env
+pm2 restart crew-reports --update-env
 pm2 save
 ```
 
@@ -118,6 +129,169 @@ pm2 startup
 # Run the command it outputs (will look like: sudo env PATH=... pm2 startup ...)
 pm2 save
 ```
+
+---
+
+## Database setup
+
+The server never creates or changes tables. When it starts it only checks that it can connect and that the
+tables, columns and rights it needs are there. If not, it stops and prints what is missing.
+An administrator sets the database up with two commands, run in `backend/` after `npm run build`:
+
+| Command | Applies | What it does |
+|---|---|---|
+| `npm run migrate` | `src/database/schema.sql` | Creates the tables, indexes, triggers and views that are missing. Changes nothing that already exists. |
+| `npm run migrate:access` | `src/database/form_access.sql` | Creates the `form_reports` view and the `form_submitter` group role, and grants that role what the form needs. |
+
+Both are safe to repeat, and each runs in one transaction, so it is applied completely or not at all.
+
+**They need a login that owns the tables.** Give it in `MIGRATE_DATABASE_URL`. `DATABASE_URL` is used only when
+`MIGRATE_DATABASE_URL` is not set, which suits a local database where the server itself connects as the owner.
+The commands say which setting they used, and refuse with a clear message if the login is not the owner.
+
+On the shared database, keep the owner connection string off the web server. Run the commands from an
+administrator's computer, in a checkout of the version being deployed. To pass the connection string without it
+being shown or saved in the shell history:
+
+```bash
+cd backend
+npm ci && npm run build
+read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL   # paste the owner connection string, then Enter
+npm run migrate:access
+unset MIGRATE_DATABASE_URL
+```
+
+**Rules for the shared database**
+
+- Try every change on a Neon branch first and compare the database before and after. Run it on the live
+  database only with approval, and after confirming that a backup exists.
+- `npm run migrate` is not needed there for this release, because every table and column already exists.
+  On a copy of the live database it changed no table, index, constraint, function, trigger or view.
+- `npm run migrate:access` adds one view (`form_reports`), one role (`form_submitter`) and that role's grants.
+  It changes no existing table, index, function or view.
+- `schema.sql` must only ever add things that are missing. Keep the index names `idx_reports_dedup` and
+  `idx_reports_dedup_no_sol`: an index is created only when its name is missing, so under another name a second,
+  conflicting rule would be added beside the archive's own.
+- A restore from a backup does not bring back roles or grants. Run `npm run migrate:access` again afterwards,
+  and create the login again.
+
+---
+
+## Limited database login
+
+The server should connect as a login that can do only what the form does. `npm run migrate:access` creates the
+group role `form_submitter`, which can:
+
+- read and add reports through the `form_reports` view, which shows only reports filed through the form;
+- read missions (`crews`, a fixed list of columns), `roles` and `equipment`.
+
+It cannot read the `reports` table, so no imported archive report is reachable. It cannot change or delete a
+report, cannot add, change or delete a mission, cannot read people or reviews, and cannot create or alter
+tables. PostgreSQL lets every login create temporary tables of its own. They hold no archive data.
+
+### Create the login
+
+The password is never written in a file in this repository. Connect as the owner with `psql`, and first run
+`\set HISTFILE /dev/null` so that the password is not saved in psql's history.
+
+```sql
+CREATE ROLE crew_reports_form LOGIN IN ROLE form_submitter CONNECTION LIMIT 10;
+ALTER ROLE crew_reports_form SET statement_timeout = '30s';
+ALTER ROLE crew_reports_form PASSWORD 'PASTE_A_NEW_RANDOM_PASSWORD';
+```
+
+- Make the password with `openssl rand -hex 24`. Use it nowhere else. Neon refuses a weak password.
+- Create the login with SQL as shown. Do not create it in the Neon console, CLI or API: a role made there
+  is put in Neon's administrator group and can create roles and read every table, which defeats the purpose.
+- psql's `\password` command cannot be used on Neon. It sends the password already hashed, and Neon accepts
+  only a plain one.
+
+Check what the login is. It must show no special rights and only `form_submitter`:
+
+```sql
+SELECT r.rolname, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolbypassrls,
+       (SELECT string_agg(g.rolname, ', ') FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid
+        WHERE m.member = r.oid) AS member_of
+FROM pg_roles r WHERE r.rolname = 'crew_reports_form';
+```
+
+The server's `DATABASE_URL` is the same connection string as the owner's, with the user name and password
+replaced by this login's.
+
+It can also run one function, `form_add_photo`, which attaches a photograph to a photo report filed in the last
+15 minutes. The photograph starts as pending review.
+
+### Photographs
+
+Originals go to the private `originals` container of the Society's image storage account on Azure. The resized
+public copies are made later, when a reviewer approves the photograph. Set these in `backend/.env`:
+
+| Name | Value |
+|---|---|
+| `IMAGE_STORAGE_ACCOUNT` | The storage account's name |
+| `IMAGE_ORIGINALS_SAS` | A token that can read, list and add in `originals`, and nothing else. A secret. It expires |
+
+Without them the form works, except that a report with photographs is refused with a message asking the crew to
+email them. A report can hold 12 photographs of 25 MB each, so Nginx needs `client_max_body_size` of 128 MB or more.
+Larger sets get a message to split the report.
+
+### What the form no longer does
+
+With any login, this version of the API refuses the following and says where the action is done instead:
+
+| Request | Answer |
+|---|---|
+| `DELETE /api/reports/<type>/:id` | 405. A report is withdrawn in the archive review tool. Deleting the row would also delete its review and its published copy. |
+| `POST`, `PUT`, `DELETE` on `/api/crews` | 405. Missions are managed in the archive review tool. |
+| `POST`, `PUT`, `DELETE` on `/api/crew-members`, `/api/crew-assignments`, `/api/equipment` | 405. |
+| Reading rosters, crew members, crew roles or `/api/stats` with the limited login | 403. The login may not read them. |
+
+So `ADMIN_PASSWORD` no longer unlocks anything. It can be left out of `backend/.env`.
+
+### Switching the live server from the owner login to the limited login
+
+Do the steps in this order. Each one leaves the form working, so it is safe to stop between them.
+
+1. **Rehearse on a Neon branch** made from the live database: run `npm run migrate:access`, create a login,
+   start this version against the branch with that login, submit a report of each type, list and search.
+   Then run the archive's `queue_reports(TRUE)` as the owner and check each report has a pending review.
+2. **Confirm last night's backup** is in storage (`tail -3 ~/crew-backup.log`).
+3. **Apply the access SQL to the live database** with the owner connection: `npm run migrate:access`.
+   The version now running is not affected. It never reads the new view.
+4. **Create the login** `crew_reports_form` as above, and run the check query.
+5. **Give the backup its own connection.** On the server, add `BACKUP_DATABASE_URL` to `~/.crew-backup.env`
+   (see "Nightly Backup") and run the backup once by hand. Do this before step 7: the limited login cannot
+   take a backup, so a backup that still reads `backend/.env` would start failing that night.
+   Anything else on the server that takes an owner connection from `backend/.env`, such as a nightly review
+   queue job, needs its own setting first too.
+6. **Deploy this version, still on the owner login.** Pull, build the backend and the frontend, restart
+   ("Updating the Application"). In `pm2 logs crew-reports` expect "Database connected and ready", and a warning
+   that the login can do more than the form needs. Check that the form logs in and lists reports.
+   Changing the code and the login separately means that if something is wrong, you know which one it was.
+7. **Switch the login.** Keep a copy of the current `DATABASE_URL` line somewhere safe that is not the server.
+   Edit `backend/.env`, set `DATABASE_URL` to the limited login's connection string, then:
+
+   ```bash
+   cd /var/www/crew-reports/backend
+   set -a; . ./.env; set +a
+   pm2 restart crew-reports --update-env
+   pm2 save
+   pm2 logs crew-reports --lines 20
+   ```
+
+   Expect "Database connected and ready" with no warning. If it prints "The database is not ready for this
+   server", it lists what is missing, and the form is down until that is fixed or step 7 is undone.
+8. **Check the live form:** `/health`, log in, open View Reports and Crews. With approval, file one report
+   clearly marked as a test and confirm it is listed. The archive's administrator removes it afterwards with the
+   owner connection, because the form cannot.
+9. **Tidy up.** The owner connection string has been on this server in `backend/.env` and in PM2's saved
+   environment. Consider giving the owner a new password in Neon once the switch has held for a day, and
+   update `BACKUP_DATABASE_URL` at the same time.
+
+**To undo step 7:** put the previous `DATABASE_URL` line back and repeat the restart commands.
+**To undo step 6:** check out the previous commit, rebuild the backend and the frontend, and restart. The previous
+version needs the owner login, because it applies the schema each time it starts. The view and the role from
+step 3 do it no harm and can stay.
 
 ---
 
@@ -260,15 +434,23 @@ git pull origin master
 cd backend
 npm ci
 npm run build
-pm2 restart crew-report-backend
+pm2 restart crew-reports
+pm2 logs crew-reports --lines 20   # expect "Database connected and ready"
 
-# Rebuild frontend
+# Rebuild frontend. Always do both: a new backend with an old frontend can break the form.
 cd ../frontend
 npm ci
 npm run build
 ```
 
-No Nginx restart is needed — it serves the build directory directly.
+No Nginx restart is needed. It serves the build directory directly.
+
+If a release changes `schema.sql` or `form_access.sql`, an administrator runs `npm run migrate` or
+`npm run migrate:access` with the owner connection **before** the restart ("Database setup"). The server
+no longer does this at startup. If it was forgotten, the server stops and says what is missing.
+
+The GitHub workflow "Deploy backend (manual)" does the backend half of this when someone starts it by hand.
+It never runs on a merge, it does not build the frontend, and it does not touch the database.
 
 ---
 
@@ -276,10 +458,10 @@ No Nginx restart is needed — it serves the build directory directly.
 
 ```bash
 # View backend logs
-pm2 logs crew-report-backend
+pm2 logs crew-reports
 
 # Restart backend
-pm2 restart crew-report-backend
+pm2 restart crew-reports
 
 # Check PM2 status
 pm2 status
@@ -311,6 +493,10 @@ It checks the dump holds reports before storing it. Backups are deleted after 90
    sudo apt install -y postgresql-client-17
    ```
 3. Put the `BACKUP_ACCOUNT` and `BACKUP_SAS` lines in `~/.crew-backup.env`, then `chmod 600 ~/.crew-backup.env`.
+   Add a `BACKUP_DATABASE_URL=` line too, holding a connection string for a login that can read every table.
+   The backup needs one of its own, because the form's limited login in `backend/.env` cannot take a backup.
+   The owner's connection string works. A read-only login would be safer, and has not been set up yet.
+   Without this line the script falls back to `DATABASE_URL` in `backend/.env`, as it did before.
 4. Test it: `python3 /var/www/crew-reports/scripts/backup/backup_neon.py`. It prints `OK` and the number of reports.
 5. Run it nightly at 3:17, server time:
 
@@ -332,10 +518,16 @@ run the setup script again to replace it.
 
 If the log says `STATION_PASSWORD is not set`, see "Changing passwords" in Step 3.
 
+If it says `The database is not ready for this server`, it lists what is missing. An administrator runs
+`npm run migrate` and `npm run migrate:access` with the owner connection ("Database setup").
+If it says `The database could not be reached or checked`, check `DATABASE_URL` in `backend/.env`, and that
+PM2 has the current value (restart with `--update-env` after loading `.env`, as in Step 3).
+While the server cannot start, PM2 keeps restarting it, so the same message repeats in the log.
+
 ```bash
-pm2 logs crew-report-backend --lines 50
+pm2 logs crew-reports --lines 50
 sudo lsof -i :3001        # Check if port is in use
-pm2 restart crew-report-backend
+pm2 restart crew-reports
 ```
 
 ### Frontend shows blank page or 404
@@ -374,44 +566,24 @@ pg_dump -U crew_app crew_reports > ~/crew_reports_backup_$(date +%Y%m%d).sql
 
 ---
 
-## Optional: GitHub Actions CI/CD
+## GitHub Actions: manual backend deploy
 
-Create `.github/workflows/deploy.yml` to auto-deploy on push:
+`.github/workflows/deploy-backend.yml` deploys the backend when someone starts it by hand:
+Actions, "Deploy backend (manual)", Run workflow, and type `deploy` to confirm.
+It does not run on a push or a merge, so merging to `master` never deploys by itself.
 
-```yaml
-name: Deploy to Phobos
+On the server it pulls `master` in `/var/www/crew-reports`, runs `npm ci` and `npm run build` in `backend/`,
+restarts the PM2 process `crew-reports`, and then checks `/health`.
 
-on:
-  push:
-    branches: [master]
-  workflow_dispatch:
+It does not do these. Do them by hand in the same sitting:
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-    - name: Deploy via SSH
-      uses: appleboy/ssh-action@v1.0.0
-      with:
-        host: ${{ secrets.PHOBOS_HOST }}
-        username: ${{ secrets.PHOBOS_USERNAME }}
-        key: ${{ secrets.PHOBOS_SSH_KEY }}
-        script: |
-          cd /var/www/crew-reports
-          git pull origin master
-          cd backend && npm ci && npm run build && pm2 restart crew-report-backend
-          cd ../frontend && npm ci && npm run build
+- **Build the frontend** ("Updating the Application"). The workflow never builds it.
+- **Apply database changes** ("Database setup"), before the deploy.
+- Change `backend/.env`. The restart keeps the environment PM2 has saved.
 
-    - name: Health check
-      run: |
-        sleep 5
-        curl -f https://crew-reports.marssociety.org/health || exit 1
-```
-
-**Required GitHub Secrets** (Repository → Settings → Secrets → Actions):
-- `PHOBOS_HOST` — phobos IP address or hostname
-- `PHOBOS_USERNAME` — SSH username
-- `PHOBOS_SSH_KEY` — private SSH key for deployment
+**GitHub secrets it uses** (Repository, Settings, Secrets, Actions): `VM_HOST`, `VM_USERNAME`, `VM_SSH_KEY` and,
+optionally, `VM_PORT`. `VM_USERNAME` must be the server user that owns the PM2 process. If `npm` or `pm2` is not
+found for that user in a shell started over SSH, the workflow stops and says so. Deploy by hand in that case.
 
 ---
 
@@ -419,7 +591,9 @@ jobs:
 
 - [ ] DNS A record for `crew-reports.marssociety.org` points to phobos
 - [ ] Clone repo to `/var/www/crew-reports`
-- [ ] Build and start backend with PM2
+- [ ] Build the backend
+- [ ] Set up the database: `npm run migrate`, then `npm run migrate:access`, with an owner connection
+- [ ] Start the backend with PM2
 - [ ] Build frontend with production API URL
 - [ ] Configure and enable Nginx
 - [ ] Open firewall ports (22, 80, 443)
@@ -429,7 +603,7 @@ jobs:
 
 ---
 
-**Last Updated**: March 2026
+**Last Updated**: December 2026
 **Server**: phobos
 **Domain**: crew-reports.marssociety.org
 **Status**: Testing & Evaluation
